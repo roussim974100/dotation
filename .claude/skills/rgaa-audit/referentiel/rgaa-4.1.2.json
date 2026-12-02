@@ -1,0 +1,28 @@
+{
+  "version": "4.1.2",
+  "source": "https://accessibilite.numerique.gouv.fr/methode/criteres-et-tests/",
+  "note": "Sous-ensemble des critères RGAA 4.1.2 couverts (en tout ou partie) par ce skill. Un critère listé ici n'est pas forcément entièrement automatisable : voir le champ 'automatisable'.",
+  "criteres": [
+    {"id": "3.2", "theme": "couleurs", "intitule": "Dans chaque page web, le contraste entre la couleur du texte et la couleur de son arrière-plan est-il suffisamment élevé (hors cas particuliers) ?", "automatisable": true, "regle": "contrastes"},
+    {"id": "3.3", "theme": "couleurs", "intitule": "Dans chaque page web, les couleurs utilisées dans les textes en image sont-elles suffisamment contrastées (hors cas particuliers) ?", "automatisable": false, "regle": "contrastes"},
+    {"id": "5.6", "theme": "tableaux", "intitule": "Chaque tableau de données complexe a-t-il un résumé ?", "automatisable": false, "regle": "tableaux"},
+    {"id": "5.7", "theme": "tableaux", "intitule": "Chaque tableau de mise en forme ne doit pas être construit avec des éléments propres aux tableaux de données.", "automatisable": true, "regle": "tableaux"},
+    {"id": "5.8", "theme": "tableaux", "intitule": "Pour chaque tableau de données ayant un titre, ce titre est-il correctement associé (caption) ?", "automatisable": true, "regle": "tableaux"},
+    {"id": "5.9", "theme": "tableaux", "intitule": "Pour chaque tableau de données, chaque en-tête de colonne et de ligne est-il correctement déclaré (th + scope) ?", "automatisable": true, "regle": "tableaux"},
+    {"id": "8.6", "theme": "structuration", "intitule": "Dans chaque page web, le titre de page (title) est-il présent et pertinent ?", "automatisable": true, "regle": "aria"},
+    {"id": "8.7", "theme": "structuration", "intitule": "Dans chaque page web, chaque changement de langue est-il correctement indiqué ?", "automatisable": true, "regle": "aria"},
+    {"id": "9.1", "theme": "structuration", "intitule": "Dans chaque page web, l'information est-elle structurée par l'utilisation appropriée de titres ?", "automatisable": true, "regle": "aria"},
+    {"id": "9.2", "theme": "structuration", "intitule": "Dans chaque page web, la structure du document est-elle cohérente (hiérarchie des titres sans saut) ?", "automatisable": true, "regle": "aria"},
+    {"id": "9.3", "theme": "structuration", "intitule": "Dans chaque page web, chaque liste est-elle correctement structurée ?", "automatisable": false, "regle": "aria"},
+    {"id": "10.7", "theme": "presentation", "intitule": "Dans chaque page web, l'information ne doit pas être donnée uniquement par la couleur. Le focus clavier est-il visible pour chaque élément qui le reçoit ?", "automatisable": true, "regle": "clavier"},
+    {"id": "11.1", "theme": "formulaires", "intitule": "Chaque champ de formulaire a-t-il une étiquette (label) ?", "automatisable": true, "regle": "formulaires"},
+    {"id": "11.2", "theme": "formulaires", "intitule": "Chaque étiquette de champ de formulaire est-elle pertinente ?", "automatisable": false, "regle": "formulaires"},
+    {"id": "11.3", "theme": "formulaires", "intitule": "Dans chaque formulaire, chaque étiquette de champ et son champ associé sont-ils accolés ?", "automatisable": false, "regle": "formulaires"},
+    {"id": "11.6", "theme": "formulaires", "intitule": "Chaque regroupement de champs de formulaire (fieldset) a-t-il une légende (legend) ?", "automatisable": true, "regle": "formulaires"},
+    {"id": "11.10", "theme": "formulaires", "intitule": "Dans chaque formulaire, le contrôle de saisie, s'il existe, est-il accompagné d'une suggestion d'aide à la correction ou d'un message d'erreur accessible ?", "automatisable": true, "regle": "messages_erreur"},
+    {"id": "11.13", "theme": "formulaires", "intitule": "Chaque étiquette de champ de formulaire obligatoire est-elle correctement indiquée ?", "automatisable": true, "regle": "formulaires"},
+    {"id": "12.6", "theme": "navigation", "intitule": "Dans chaque page web, les zones de regroupement de contenus présentes dans plusieurs pages web (zones de navigation, de contenu, de recherche, etc.) peuvent-elles être atteintes ou évitées ?", "automatisable": true, "regle": "clavier"},
+    {"id": "12.7", "theme": "navigation", "intitule": "Dans chaque page web, un lien d'évitement ou d'accès rapide à la zone de contenu principal est-il présent ?", "automatisable": true, "regle": "clavier"},
+    {"id": "12.8", "theme": "navigation", "intitule": "Dans chaque page web, l'ordre de tabulation est-il cohérent ?", "automatisable": false, "regle": "clavier"}
+  ]
+}
