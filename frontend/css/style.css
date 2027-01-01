@@ -5650,3 +5650,69 @@ section.content-card[id^="db-"] {
   margin-bottom: 1rem;
 }
 
+/* ── Fenêtre « Gérer une dotation » (dotation-modal.js) ───────────────────── */
+.password-generator-modal__dialog.dotation-dialog {
+  width: min(100%, 42rem);
+}
+
+.dotation-choice {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 1rem 1.1rem;
+  text-align: left;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.dotation-choice:hover,
+.dotation-choice:focus-visible {
+  border-color: var(--brand);
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.dotation-people {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dotation-person {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.dotation-dossier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.dotation-dossier + .dotation-dossier {
+  border-top: 1px solid var(--border);
+}
+
+.dotation-dossier__text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dotation-dossier__status {
+  margin-left: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.dotation-dossier__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}

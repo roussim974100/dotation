@@ -43,7 +43,7 @@ if __name__ == "__main__":
         open_palette(driver)
         check("Ctrl+K ouvre la palette", driver.find_element(By.ID, "globalSearchModal").is_displayed())
         default = rows(driver)
-        check("sans saisie : raccourcis proposés (Nouvelle attribution, Administration, sauvegarde…)", "Nouvelle attribution" in default and "Administration" in default and "Sauvegarder maintenant" in default, str(default))
+        check("sans saisie : raccourcis proposés (Une personne arrive, Administration, sauvegarde…)", "Une personne arrive" in default and "Administration" in default and "Sauvegarder maintenant" in default, str(default))
 
         type_query(driver, "sauveg")
         found = rows(driver)
@@ -53,6 +53,15 @@ if __name__ == "__main__":
         check("mot-clé « logo » → Personnalisation", "Personnalisation" in rows(driver), str(rows(driver)))
         type_query(driver, "zzzz-inexistant")
         check("aucune commande pour un mot inconnu", not [r for r in rows(driver) if r in ("Journal", "Parc matériel")], str(rows(driver)))
+
+        type_query(driver, "nouvelle attribution")
+        driver.find_element(By.ID, "globalSearchInput").send_keys(Keys.ENTER)
+        time.sleep(1)
+        check("depuis l'accueil, « nouvelle attribution » ferme la palette et ouvre « Une personne arrive »",
+              not driver.find_element(By.ID, "globalSearchModal").is_displayed() and driver.find_element(By.ID, "dotation_nom").is_displayed())
+        driver.get(inst.url("/index.html"))
+        time.sleep(2)
+        open_palette(driver)
 
         type_query(driver, "restaurer")
         driver.find_element(By.ID, "globalSearchInput").send_keys(Keys.ENTER)
