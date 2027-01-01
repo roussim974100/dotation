@@ -1,5 +1,18 @@
 # Historique des versions — À Quai
 
+## [3.78.0] - 2027-01-01 — Fenêtre « Nouveautés », bouton « Accueil » partout
+
+- Le numéro de version du pied de page devient cliquable pour une personne connectée (et un bouton dans « À propos ») : fenêtre
+  « Nouveautés », versions depuis la 3.70, rédigées sans jargon et classées Nouveau / Amélioré / Corrigé. Un point signale une
+  version pas encore consultée (`localStorage`, propre à chaque navigateur). Les pages publiques gardent un simple texte.
+- Textes dans `backend/release_notes.json`, servis par `GET /api/release-notes` (connexion requise, aucun appel extérieur) ; ce
+  fichier est distinct du CHANGELOG, qui reste technique. **À compléter à chaque version** : `tests/test_release_notes.py` échoue sinon.
+- **Bouton « Accueil »** sur toutes les pages sauf l'accueil, même place et même aspect (`initHomeLink`, `ui.js`) : il manquait sur la
+  fiche, les deux étapes de restitution et la page de blocage, où seul le logo y ramenait. Sur une fiche modifiée, le navigateur demande
+  confirmation avant de quitter.
+- Fichiers : `frontend/js/release-notes.js` (chargé au premier clic par `ui.js`), `style.css`, `routes/pages.py`. Aucune migration.
+- Tests : `tests/test_release_notes.py`, `tests/browser/check_release_notes.py`.
+
 ## [3.77.1] - 2027-01-01 — Restauration d'un dossier, contrôle de santé, départ sans matériel
 
 - Le contrôle de santé quotidien plantait au moment de consigner un problème dans le journal (écriture hors requête) : l'anomalie

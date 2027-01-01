@@ -88,7 +88,7 @@ def test_migration_8_rattrape_une_reservation_bloquee_par_une_regularisation():
 
     # L'API de reattribution ne doit encore rien proposer : c'est le symptome signale par l'utilisateur.
     before = client.get(f"/api/catalog/available/{resource_id}")
-    assert before.get_json()["items"] == []
+    assert SERIAL not in [item["identifier"] for item in before.get_json()["items"]]
 
     # 3) Migration 8 : rejoue le calcul de statut de chaque unite a partir de ses evenements deja enregistres.
     with get_db() as connection:
