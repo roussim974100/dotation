@@ -66,6 +66,20 @@ def require_password_change():
 
 
 @app.before_request
+def enforce_form_service_scope():
+    """Toute route connectee portant sur un dossier (/api/forms/<form_id>/...) applique le cloisonnement par service de
+    la liste : un seul endroit, une nouvelle route est couverte d'office. Les liens publics de signature n'ont pas de form_id."""
+    form_id = (request.view_args or {}).get("form_id")
+    if not form_id or not session.get("user"):
+        return None
+    from models.access import can_access_form
+    with get_db() as connection:
+        if not can_access_form(connection, form_id):
+            return jsonify({"error": "not_found"}), 404
+    return None
+
+
+@app.before_request
 def validate_csrf():
     """Valide le token CSRF sur toutes les mutations JSON des endpoints /api/
     pour lesquels l'utilisateur est authentifié."""
@@ -218,11 +232,11 @@ def init_users_db():
 # bases existantes tant qu'on ne pensait pas a repercuter le changement dans les deux.
 DEFAULT_GROUPS = [
     ("admin", "Administrateur", "Accès complet à la gestion des utilisateurs et configurations",
-     ["users.manage", "forms.read_list", "forms.read_detail", "forms.create", "forms.edit", "forms.delete", "forms.view_all", "forms.export", "forms.restitution", "forms.restitution_force", "forms.adjust", "db.manage", "unc.view_all", "parc.manage"], "full"),
+     ["users.manage", "forms.read_list", "forms.read_detail", "forms.create", "forms.edit", "forms.delete", "forms.view_all", "forms.export", "forms.restitution", "forms.restitution_force", "forms.adjust", "forms.followup", "db.manage", "unc.view_all", "parc.manage"], "full"),
     ("user", "Utilisateur", "Accès aux formulaires et restitutions",
      ["forms.read_list", "forms.read_detail", "forms.create", "forms.view_all"], "full"),
     ("administration", "Administration", "Complet total et gestion des utilisateurs",
-     ["forms.read_list", "forms.read_detail", "forms.create", "forms.edit", "forms.restitution", "forms.adjust", "forms.export", "forms.delete", "forms.view_all", "users.manage"], "full"),
+     ["forms.read_list", "forms.read_detail", "forms.create", "forms.edit", "forms.restitution", "forms.adjust", "forms.followup", "forms.export", "forms.delete", "forms.view_all", "users.manage"], "full"),
     ("direction", "Direction", "Accès complet aux dossiers avec visibilité sur les chemins réseau UNC (idéal pour DG, DRH et encadrement supérieur)",
      ["forms.read_list", "forms.read_detail", "forms.create", "forms.edit", "forms.restitution", "forms.export", "forms.delete", "forms.view_all", "unc.view_all"], "full"),
     ("gestion", "Gestion", "Gestion avancée avec restitution et export",
@@ -245,6 +259,8 @@ PERMISSION_BACKFILLS = [
     # jamais revenu), reserve aux administrateurs par defaut - pas a "administration" ni aux autres groupes qui
     # avaient deja forms.restitution. A activer au besoin par groupe dans Admin > Comptes.
     ("2026-11-22-forms-restitution-force", "forms.restitution_force", {"admin"}),
+    # Repondre aux controles ouverts par un changement de service (models/followup.py) : memes groupes que l'ajustement.
+    ("2027-01-01-forms-followup", "forms.followup", {"admin", "administration"}),
 ]
 
 
@@ -609,6 +625,8 @@ def init_db():
         run_pending_migrations(connection)  # migrations numerotees (identifiants de champs...), copie de securite avant
         try:
             from models.service_tasks import purge_orphans
+            from models.followup import purge_orphans as purge_mobility_checks
+            purge_mobility_checks(connection)
             purge_orphans(connection)  # « Fait » d'un dossier supprime (la table existe apres la migration 10)
         except Exception as _exc:  # noqa: BLE001 - jamais bloquant au demarrage
             print(f"[demarrage] purge des taches orphelines ignoree : {_exc}")

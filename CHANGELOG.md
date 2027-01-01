@@ -1,5 +1,48 @@
 # Historique des versions — À Quai
 
+## [3.77.0] - 2027-01-01 — « Gérer une dotation », suivi des mobilités et des départs, cloisonnement des dossiers
+
+**Un seul bouton sur l'accueil : « Gérer une dotation »** (remplace « Nouvelle attribution »), puis « Que voulez-vous faire ? » :
+- **Une personne arrive** : nom et prénom ; un dossier existant à ce nom est signalé avant d'en créer un autre, sinon le
+  formulaire s'ouvre prérempli (le nom passe par `sessionStorage`, jamais par l'adresse).
+- **Modifier un dossier** : recherche sans accents ni ordre imposé, puis les actions adaptées à l'état de chaque dossier et aux
+  droits (reprendre, gérer les ressources, signer l'ajustement, poursuivre la restitution, nouvelle attribution). Aucune
+  « nouvelle attribution » n'est proposée si la personne a déjà un dossier ouvert.
+- **Une personne nous quitte** : ouvre la fenêtre « Nouvelle restitution » existante.
+- Nouveau fichier `frontend/js/dotation-modal.js` ; Ctrl+K, aide et guide alignés ; lien direct `index.html#dotation=…`.
+
+**Suivi d'un changement de service** (`models/followup.py`, `js/follow-up.js`, migration 11)
+- Un changement de service (par « Ajuster ») ouvre un contrôle en tête de la fiche : chaque ressource conservée attend une réponse,
+  « Inchangé » compris. « À modifier » et « À remplacer » restent ouvertes jusqu'à « Fait », « À retirer » jusqu'au retrait réel.
+  Auteur, date et commentaire facultatif sont gardés ; les contrôles précédents restent consultables. Rien n'est bloqué.
+- Nouveau droit `forms.followup` (groupes `admin` et `administration` par défaut, modifiable dans Admin > Comptes).
+- « Mes tâches » et la cloche : contrôles à faire, en retard après 3 jours, visibles des administrateurs après 7.
+- Les changements de service antérieurs ne sont pas repris.
+
+**Suivi d'un départ** : avancement en tête de la fiche (matériel, accès, signature). Le « Fait » d'un service et le champ « action
+réalisée » de la restitution étaient deux suivis sans lien : remplir l'un remplit désormais l'autre.
+
+**Accès laissés ouverts (défauts déjà présents)**
+- Les services reçoivent la tâche « à fermer » dès que la restitution est enregistrée, même si sa signature est encore attendue ;
+  « à fournir » n'apparaît plus pour une personne qui part.
+- Une ressource rendue puis redonnée par « Ajuster » gardait l'état « rendu » : ni détenue, ni à fermer au départ, et impossible à
+  retirer. Elle repart de zéro : de nouveau « à fournir », puis « à fermer » ; parc et stock la comptent comme détenue. L'ancienne
+  attribution reste dans l'historique de l'ajustement.
+- L'ancienneté d'une ressource ajoutée par ajustement part de l'ajout, plus de la création du dossier (faux retards).
+
+**Confidentialité et droits (défauts déjà présents)**
+- Un profil à données masquées recevait quand même le dossier complet (nom, signature) dans la réponse de la liste et du
+  détail, et pouvait chercher sur les vrais noms : tout est désormais masqué, et la recherche porte sur le service et le mandat.
+- Ce même profil pouvait remplacer de vraies valeurs par les valeurs masquées, en créant un dossier rattaché à une personne
+  connue ou en enregistrant une restitution (signature effacée comprise) : refusé (`masked_scope_read_only`).
+- Un compte limité à son service ne voyait pas les autres dossiers dans la liste, mais pouvait les ouvrir, les modifier ou les
+  exporter : même cloisonnement partout (`models/access.py`). Le créateur d'un dossier et le titulaire d'un service dont une
+  ressource y figure gardent l'accès.
+- `POST /api/forms` avec l'identifiant d'un dossier existant le modifiait sans `forms.edit` : refusé (409 `form_exists`).
+
+Tests : `tests/test_form_access_scope.py`, `tests/test_followup.py`, `tests/browser/check_dotation_modal.py`,
+`tests/browser/check_follow_up.py`.
+
 ## [3.76.1] - 2026-11-23 — Correctif : matériel restitué bloquant l'enregistrement d'un autre dossier
 
 Constat réel (signalé par le propriétaire) : impossible d'enregistrer un dossier, même sans rien modifier, à

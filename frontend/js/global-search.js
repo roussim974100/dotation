@@ -26,7 +26,9 @@
   // ne s'exécute d'ici (« Sauvegarder maintenant » ouvre la page de sauvegarde, où la confirmation a lieu).
   // perm : null = tous ; sinon "forms.create" | "forms.read_list" | "users.manage" | "db.manage" | "direction".
   const COMMANDS = [
-    { label: "Nouvelle attribution", href: "form.html", perm: "forms.create", keys: "creer dossier arrivee nouveau" },
+    { label: "Une personne arrive", href: "index.html#dotation=arrivee", perm: "forms.create", keys: "creer dossier arrivee nouveau nouvelle attribution" },
+    { label: "Modifier un dossier", href: "index.html#dotation=modification", perm: "dossier.change", keys: "ajuster gerer ressources changer service attribution dotation" },
+    { label: "Une personne nous quitte", href: "index.html#dotation=depart", perm: "forms.restitution", keys: "depart restitution rendre materiel sortie" },
     { label: "Attributions en cours", href: "index.html", keys: "dossiers accueil liste" },
     { label: "Attributions finalisées", href: "assignments-completed.html", keys: "dossiers signes historique" },
     { label: "Restitutions en cours", href: "restitutions-pending.html", keys: "retour depart materiel" },
@@ -64,7 +66,7 @@
       const permissions = user.permissions || [];
       const all = permissions.includes("*");
       sessionPermissions = {
-        all, list: permissions, direction: Boolean(user.is_admin || (user.groups || []).includes("direction")),
+        all, list: permissions, masked: user.data_scope === "masked", direction: Boolean(user.is_admin || (user.groups || []).includes("direction")),
         db: Boolean(all || permissions.includes("db.manage") || user.db_manage)
       };
     } catch (_error) {
@@ -77,6 +79,8 @@
     if (!command.perm) return true;
     if (command.perm === "direction") return access.direction;
     if (command.perm === "db.manage") return access.db;
+    // Même règle que le choix « Modifier un dossier » de dotation-modal.js.
+    if (command.perm === "dossier.change") return access.all || (access.list.includes("forms.read_list") && (access.list.includes("forms.edit") || (access.list.includes("forms.adjust") && !access.masked)));
     return access.all || access.list.includes(command.perm);
   }
 
@@ -309,7 +313,7 @@
   async function showDefaultCommands() {
     const access = await loadPermissions();
     if (lastQuery) return;
-    const wanted = ["Nouvelle attribution", "Parc matériel", "Administration", "Assistant d'organisation", "Sauvegarder maintenant", "Journal", "Mon profil"];
+    const wanted = ["Une personne arrive", "Modifier un dossier", "Une personne nous quitte", "Parc matériel", "Administration", "Assistant d'organisation", "Sauvegarder maintenant", "Journal", "Mon profil"];
     currentResults = wanted.map((label) => COMMANDS.find((command) => command.label === label)).filter((command) => command && isAllowed(command, access))
       .map((command) => ({ kind: "command", label: command.label, href: command.href }));
     activeIndex = currentResults.length ? 0 : -1;

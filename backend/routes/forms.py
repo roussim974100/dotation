@@ -16,7 +16,15 @@ from utils import (
 from database import get_db, normalize_reference_row
 from auth import login_required, permission_required, has_permission, get_request_client_ip, rate_limit, current_user
 from environment import raw_version
+from models.access import accessible_form_ids, can_access_form, service_scope
+from models.followup import answer_mobility, departure_progress, form_mobility
+from models.notifications import clear_cache
 from models.adjustment import apply_adjustment, complete_adjustment_signature, public_event
+def _masked_viewer():
+    """Profil a donnees masquees : il ne peut pas reenregistrer un dossier, il y ecrirait les valeurs masquees (« ***… »)."""
+    return (current_user() or {}).get("data_scope") == "masked"
+
+
 def can_export_unmasked():
     """Export/PDF : droit forms.export ET portee de donnees complete. Les exports ne sont pas masques,
     donc un groupe a portee "masked" (RGPD) ne doit pas pouvoir les generer."""
@@ -29,7 +37,7 @@ from models.workflow import (
     summarize_resource_item_details, collect_resource_entries,
     derive_restitution_workflow_status, collect_resource_validation_errors,
 )
-from models.forms import persist_form, row_to_summary, get_form
+from models.forms import _has_restitution_data, persist_form, row_to_summary, get_form
 from models.settings import get_app_settings, DEFAULT_APP_SETTINGS
 from pdf.attribution import build_pdf_bytes
 from pdf.restitution import build_restitution_pdf_bytes
@@ -249,10 +257,11 @@ def list_forms():
     # et n'a pas la permission admin/direction, il ne voit que les dossiers
     # de son service (pour respecter la confidentialité entre services)
     user = current_user()
-    user_service = (user or {}).get("service") or ""
     can_view_all = has_permission("forms.view_all")
+    user_service = service_scope()
+    masked = _masked_viewer()
 
-    if user_service and not can_view_all:
+    if user_service:
         conditions.append("service = ?")
         params.append(user_service)
 
@@ -261,9 +270,10 @@ def list_forms():
         params.append(status)
 
     if search:
-        conditions.append("(nom LIKE ? OR prenom LIKE ? OR title LIKE ?)")
-        pattern = f"%{search}%"
-        params.extend([pattern, pattern, pattern])
+        # Portee masquee : chercher sur le nom reel confirmerait l'existence de la personne.
+        columns = ("service", "mandat") if masked else ("nom", "prenom", "title")
+        conditions.append("(" + " OR ".join(f"{column} LIKE ?" for column in columns) + ")")
+        params.extend([f"%{search}%"] * len(columns))
 
     if conditions:
         where_clause = " WHERE " + " AND ".join(conditions)
@@ -274,11 +284,13 @@ def list_forms():
             params,
         ).fetchone()
         warning_days = int(get_app_settings(connection).get("timing_warning_days") or DEFAULT_APP_SETTINGS["timing_warning_days"])
+        # « Fait » d'un acces a fermer : change la progression d'une restitution sans changer la date du dossier.
+        closed = connection.execute("SELECT COUNT(*), COALESCE(MAX(done_at),'') FROM service_task_done").fetchone()
         # Le resume depend aussi de l'utilisateur (filtre service), du seuil de pilotage, de la date du jour
         # (statuts En retard / En danger) et de la version de l'application : sans eux, un 304 servirait des
         # donnees perimees - notamment juste apres une mise a jour qui change le CALCUL du resume (ex. 3.74.3,
         # Progression/Pilotage) sans toucher updated_at des dossiers deja en base.
-        etag_source = f"{fingerprint[0]}:{fingerprint[1]}:{(user or {}).get('username', '')}:{can_view_all}:{warning_days}:{datetime.now().date().isoformat()}:{raw_version()}:{_PROCESS_BOOT_ID}"
+        etag_source = f"{fingerprint[0]}:{fingerprint[1]}:{closed[0]}:{closed[1]}:{(user or {}).get('username', '')}:{can_view_all}:{masked}:{warning_days}:{datetime.now().date().isoformat()}:{raw_version()}:{_PROCESS_BOOT_ID}"
         etag = hashlib.md5(etag_source.encode()).hexdigest()
 
         # La compression gzip transforme l'ETag en validateur faible (W/...) : on compare la valeur nue.
@@ -314,6 +326,10 @@ def export_forms():
         WHERE 1=1
     """
     params = []
+    scope = service_scope()
+    if scope:  # meme cloisonnement que la liste
+        query += " AND service = ?"
+        params.append(scope)
     if status_filter:
         query += " AND status = ?"
         params.append(status_filter)
@@ -363,7 +379,8 @@ def export_unc_access():
     _STATUT = {"demande": "Demande", "en_cours": "En cours", "provisionne": "Provisionne"}
 
     rows = get_db().execute(
-        "SELECT nom, prenom, service, fonction, payload_json, updated_at FROM dotation_forms ORDER BY nom, prenom"
+        "SELECT nom, prenom, service, fonction, payload_json, updated_at FROM dotation_forms "
+        "WHERE ? = '' OR service = ? ORDER BY nom, prenom", (service_scope(), service_scope())
     ).fetchall()
 
     lines = ["Nom", "Prenom", "Service", "Fonction", "Reference AD", "Chemin UNC", "Acces", "Statut", "Commentaire", "Mis a jour"]
@@ -454,7 +471,7 @@ def export_forms_pdf_batch():
     archive = io.BytesIO()
     exported_count = 0
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zip_file:
-        for form_id in ids:
+        for form_id in accessible_form_ids(ids):
             form_data = get_form(str(form_id))
             if not form_data:
                 continue
@@ -484,7 +501,7 @@ def export_restitution_forms_pdf_batch():
     archive = io.BytesIO()
     exported_count = 0
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zip_file:
-        for form_id in ids:
+        for form_id in accessible_form_ids(ids):
             form_data = get_form(str(form_id))
             if not form_data:
                 continue
@@ -681,11 +698,19 @@ def create_regularisation_restitution():
 @rate_limit(max_requests=30, window_seconds=60, scope="forms_create")
 def create_form():
     payload = request.get_json(silent=True) or {}
+    meta = payload.get("meta") or {}
+    if meta.get("id"):
+        # Creer n'est pas modifier : sans ce refus, `forms.create` suffisait a reecrire un dossier existant.
+        with get_db() as connection:
+            if connection.execute("SELECT 1 FROM dotation_forms WHERE id = ?", (str(meta["id"]),)).fetchone():
+                return jsonify({"error": "form_exists"}), 409
+    if _masked_viewer() and (meta.get("personId") or meta.get("dossierId")):
+        # Rattacher le dossier a une personne connue reecrirait sa fiche avec le nom masque.
+        return jsonify({"error": "masked_scope_read_only"}), 403
     try:
         form_data = persist_form(payload)
     except AppError as error:
         return jsonify({"error": error.code}), error.status
-    saved_id = form_data["summary"]["id"]
     return jsonify(form_data), 201
 
 
@@ -768,6 +793,8 @@ def reopen_form(form_id):
 @login_required
 @permission_required("forms.restitution")
 def update_restitution(form_id):
+    if _masked_viewer():
+        return jsonify({"error": "masked_scope_read_only"}), 403
     existing = get_form(form_id)
     if not existing:
         return jsonify({"error": "not_found"}), 404
@@ -849,6 +876,46 @@ def _summary_without_data(form_data):
     return {key: value for key, value in (form_data.get("summary") or {}).items() if key != "data"}
 
 
+@bp.route("/api/forms/<form_id>/follow-up", methods=["GET"])
+@login_required
+@permission_required("forms.read_detail")
+def get_follow_up(form_id):
+    """Suivi d'un changement de service et d'un depart (models/followup.py). Aucune donnee sur la personne."""
+    form_data = get_form(form_id, raw=True)  # seuls des libelles et des etats en sortent, jamais le dossier
+    if not form_data:
+        return jsonify({"error": "not_found"}), 404
+    return jsonify(_follow_up(form_id, form_data))
+
+
+@bp.route("/api/forms/<form_id>/follow-up", methods=["POST"])
+@login_required
+@permission_required("forms.followup")
+def answer_follow_up(form_id):
+    """Reponse a une ou plusieurs lignes du controle : {checkId, itemKeys, decision, note} ou {checkId, itemKeys, done: true}."""
+    body = request.get_json(silent=True) or {}
+    with get_db() as connection:
+        error = answer_mobility(connection, current_user(), form_id, body.get("checkId"), body.get("itemKeys"),
+                                body.get("decision"), body.get("note"), body.get("done") is True)
+    if error:
+        return jsonify({"error": error[0]}), error[1]
+    clear_cache()
+    form_data = get_form(form_id, raw=True)
+    return jsonify(_follow_up(form_id, form_data))
+
+
+def _follow_up(form_id, form_data):
+    status = form_data["summary"]["status"]
+    in_restitution = status in ("partial_return", "returned") or (status == "awaiting_signature" and _has_restitution_data(form_data["data"]))
+    with get_db() as connection:
+        mobility = form_mobility(connection, form_id)
+        departure = departure_progress(connection, form_id, form_data["data"], in_restitution)
+    if _masked_viewer():
+        for check in mobility:
+            for item in check["items"]:
+                item["note"] = ""  # texte libre : peut nommer la personne
+    return {"canAnswer": has_permission("forms.followup"), "mobility": mobility, "departure": departure}
+
+
 def _log_adjustment(form_id, form_data, action_type, label, event):
     with get_db() as connection:
         insert_app_log(
@@ -905,6 +972,8 @@ def sign_adjustment(form_id, event_id):
 @login_required
 @permission_required("forms.restitution")
 def validate_restitution_phase1(form_id):
+    if _masked_viewer():
+        return jsonify({"error": "masked_scope_read_only"}), 403
     existing = get_form(form_id)
     if not existing:
         return jsonify({"error": "not_found"}), 404
@@ -935,6 +1004,8 @@ def validate_restitution_phase1(form_id):
 @login_required
 @permission_required("forms.restitution")
 def unlock_restitution_phase1(form_id):
+    if _masked_viewer():
+        return jsonify({"error": "masked_scope_read_only"}), 403
     existing = get_form(form_id)
     if not existing:
         return jsonify({"error": "not_found"}), 404
@@ -1042,6 +1113,9 @@ def restore_deleted_form(trash_id):
         if not row:
             return jsonify({"error": "not_found"}), 404
         payload = json.loads(row["payload_json"] or "{}")
+        scope = service_scope()
+        if scope and ((payload.get("beneficiaire") or {}).get("service") or "") != scope and not can_access_form(connection, row["item_key"]):
+            return jsonify({"error": "not_found"}), 404
         try:
             form_data = persist_form(payload, allow_locked_update=True)
         except AppError as error:

@@ -1493,14 +1493,6 @@ function offerUndoDelete(trashIds, message) {
   });
 }
 
-function newForm() {
-  if (!(sessionInfo?.permissions?.includes("*") || sessionInfo?.permissions?.includes("forms.create"))) {
-    showToast("Votre profil est en consultation seule. La création de dossier n'est pas autorisée.", "warning");
-    return;
-  }
-  window.location.href = "form.html";
-}
-
 function editDraft(id) {
   window.location.href = `form.html?id=${encodeURIComponent(id)}`;
 }
@@ -1519,7 +1511,8 @@ function openRestitutionBlockage(id) {
 
 // Modale "Nouvelle restitution" : une restitution part toujours d'une attribution
 // active sans restitution en cours, on la choisit donc dans cette liste.
-async function openNewRestitutionModal() {
+// Options (fenêtre « Gérer une dotation ») : title, onBack (affiche « Retour »), returnFocus (élément à refocaliser).
+async function openNewRestitutionModal({ title = "Nouvelle restitution", onBack = null, returnFocus = null } = {}) {
   if (!(sessionInfo?.permissions?.includes("*") || sessionInfo?.permissions?.includes("forms.restitution"))) {
     showToast("Votre profil ne permet pas de lancer une restitution.", "warning");
     return;
@@ -1539,7 +1532,10 @@ async function openNewRestitutionModal() {
             <p class="panel-eyebrow">Restitution</p>
             <h2 class="section-title" id="newRestitutionModalTitle">Nouvelle restitution</h2>
           </div>
-          <button class="btn btn-outline-secondary btn-sm" type="button" data-new-restitution-close="true">Fermer</button>
+          <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary btn-sm d-none" type="button" id="newRestitutionBack">Retour</button>
+            <button class="btn btn-outline-secondary btn-sm" type="button" data-new-restitution-close="true">Fermer</button>
+          </div>
         </div>
         <div class="btn-group w-100 mt-3" role="group" aria-label="Type de restitution">
           <button class="btn btn-outline-primary active" type="button" id="newRestitutionModePick" aria-pressed="true">Attribution existante</button>
@@ -1589,10 +1585,22 @@ async function openNewRestitutionModal() {
     modal.setAttribute("aria-hidden", "true");
     document.removeEventListener("keydown", onKeydown);
   };
+  const dismiss = () => {
+    close();
+    returnFocus?.focus?.();
+  };
   const onKeydown = (event) => {
     if (event.key === "Escape") {
-      close();
+      dismiss();
     }
+  };
+
+  document.getElementById("newRestitutionModalTitle").textContent = title;
+  const backButton = document.getElementById("newRestitutionBack");
+  backButton.classList.toggle("d-none", !onBack);
+  backButton.onclick = () => {
+    close();
+    onBack?.();
   };
 
   const renderResults = () => {
@@ -1623,7 +1631,7 @@ async function openNewRestitutionModal() {
   };
 
   modal.querySelectorAll("[data-new-restitution-close]").forEach((btn) => {
-    btn.onclick = close;
+    btn.onclick = dismiss;
   });
   results.onclick = (event) => {
     const item = event.target.closest("[data-new-restitution-id]");
@@ -3534,7 +3542,6 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("exportMenu")?.classList.remove("d-none");
     }
     if (user && (user.permissions.includes("forms.create") || user.permissions.includes("*"))) {
-      document.getElementById("newFormBtn")?.classList.remove("d-none");
       document.getElementById("emptyStateNewFormBtn")?.classList.remove("d-none");
     }
     if (user && (user.permissions.includes("forms.restitution") || user.permissions.includes("*"))) {
@@ -3543,8 +3550,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     renderDashboardSignatureLinkNotice();
   });
-  document.getElementById("newFormBtn")?.addEventListener("click", newForm);
-  document.getElementById("emptyStateNewFormBtn")?.addEventListener("click", newForm);
+  // #newFormBtn et #emptyStateNewFormBtn : dotation-modal.js.
   document.getElementById("newRestitutionBtn")?.addEventListener("click", () => { void openNewRestitutionModal(); });
   document.getElementById("emptyStateNewRestitutionBtn")?.addEventListener("click", () => { void openNewRestitutionModal(); });
 

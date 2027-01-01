@@ -84,7 +84,14 @@ backend/*.zip
 /RECETTE_FONCTIONNELLE.md
 /wikijs.md
 # Outillage personnel (assistant de code, graphes generes)
-/.claude/
+# Note : exclure le CONTENU (/.claude/*) et non le dossier lui-meme (/.claude/) est necessaire pour que les
+# exceptions ci-dessous fonctionnent : git ne descend jamais dans un dossier exclu dans son ensemble.
+/.claude/*
+# Exception : le skill rgaa-audit (reutilisable, documente, destine a etre publie a part) est suivi par git ;
+# tout le reste de .claude/ (parametres personnels, autres skills, helpers) reste ignore.
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/rgaa-audit/
 /.mcp.json
 /.graphifyignore
 /.ignore

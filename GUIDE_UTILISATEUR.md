@@ -46,8 +46,8 @@ Les profils en consultation seule peuvent exporter les PDF, mais sans affichage 
 
 ## Creer un dossier
 
-1. Cliquer sur `Nouveau dossier`
-2. Renseigner l'identite de la personne
+1. Cliquer sur `Gerer une dotation`, puis `Une personne arrive`
+2. Saisir le nom et le prenom : si un dossier existe deja a ce nom, il est propose avant d'en creer un autre
 3. Choisir la qualite `Agent` ou `Elu(e)`
 4. Choisir le type de dossier
 5. Renseigner les ressources attribuees
@@ -57,6 +57,15 @@ Les profils en consultation seule peuvent exporter les PDF, mais sans affichage 
 9. Cliquer sur `Enregistrer`
 
 Un dossier incomplet reste modifiable.
+
+## Modifier un dossier ou enregistrer un depart
+
+Le meme bouton `Gerer une dotation` propose :
+
+- `Modifier un dossier` : la personne reste. Rechercher son nom, puis `Reprendre` un dossier incomplet, `Gerer les ressources` d'un dossier actif (ajout, retrait, changement de service) ou `Signer l'ajustement`
+- `Une personne nous quitte` : choisir son attribution, ou `Personne sans attribution`, pour recuperer tout son materiel
+
+Seules les actions permises par votre profil sont affichees.
 
 ## Signature a distance
 
@@ -112,6 +121,20 @@ Dans la fenêtre :
 Le dossier reste actif. Le parc et les stocks sont mis à jour tout de suite. L'**historique des ajustements** (date, auteur,
 gestes, état de la signature) est visible dans la fenêtre d'ajustement et sur la fiche. Les anciens dossiers « mise à jour » restent
 consultables.
+
+### Après un changement de service : le contrôle
+
+Changer le service ouvre un **contrôle** en haut de la fiche. Pour chaque ressource que la personne garde, choisir :
+
+- **Inchangé** : vérifié, rien à faire (la mention est conservée) ;
+- **À modifier** : reste à faire jusqu'au clic sur « Fait » ;
+- **À retirer** : se termine quand la ressource est retirée avec « Ajuster » ;
+- **À remplacer** : retirer l'ancienne, ajouter la nouvelle, puis cliquer « Fait ».
+
+Un commentaire est possible. L'auteur et la date de chaque réponse sont affichés. Le contrôle **ne bloque rien**. Il apparaît dans
+« Mes tâches » des personnes qui ont le droit « Répondre aux contrôles après un changement de service » (Admin > Comptes).
+
+Pour un **départ**, le haut de la fiche montre ce qui est réglé et ce qui reste : matériel, accès, signature.
 
 ## Restitution
 

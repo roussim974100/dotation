@@ -203,6 +203,7 @@ def open_tasks(connection, user):
     """Taches ouvertes visibles par cet utilisateur (calculees a l'instant), les plus urgentes d'abord."""
     tasks = [backup_failed_task(user), update_available_task(user), signups_pending_task(user)]
     tasks.extend(_service_tasks_cached(connection, user))
+    tasks.append(_mobility_task_cached(connection, user))
     if can_manage(user):
         tasks.append(missing_service_task(connection))
         tasks.append(orphan_fields_task(connection, user))
@@ -213,6 +214,12 @@ def _service_tasks_cached(connection, user):
     """Taches des services (compte a creer / a fermer) : recalculees a chaque controle de session, donc mises en cache 30 s par compte."""
     from models.service_tasks import service_tasks
     return _cached(("service_tasks", (user or {}).get("username")), lambda: service_tasks(connection, user), seconds=_SERVICE_TASKS_CACHE_SECONDS)
+
+
+def _mobility_task_cached(connection, user):
+    """Controles ouverts par un changement de service (models/followup.py) : meme cache court que les taches des services."""
+    from models.followup import mobility_task
+    return _cached(("mobility_task", (user or {}).get("username")), lambda: mobility_task(connection, user), seconds=_SERVICE_TASKS_CACHE_SECONDS)
 
 
 def open_tasks_count(connection, user):

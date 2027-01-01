@@ -881,7 +881,7 @@ function loadNotificationsScript() {
   }
   notificationsScriptPromise = notificationsScriptPromise || new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = "/js/notifications.js?v=20261122a";
+    script.src = "/js/notifications.js?v=20270101a";
     script.onload = resolve;
     script.onerror = () => {
       notificationsScriptPromise = null;
@@ -1060,13 +1060,13 @@ function renderRestitutionSteps({ current, id, name, phase1Validated }) {
 }
 
 
-// Raccourcis clavier des pages de liste : "/" recherche, "n" nouveau dossier, "?" aide.
+// Raccourcis clavier des pages de liste : "/" recherche, "n" gérer une dotation, "?" aide.
 // Ignores dans un champ de saisie ou avec un modificateur (pour ne pas gener Ctrl+K ni la saisie).
 const KEYBOARD_SHORTCUTS = [
   { key: "/", label: "Rechercher", run: () => document.getElementById("searchInput")?.focus() },
   {
     key: "n",
-    label: "Nouveau dossier",
+    label: "Gérer une dotation / nouvelle restitution",
     run: () => {
       const button = ["newFormBtn", "newRestitutionBtn"]
         .map((id) => document.getElementById(id))
