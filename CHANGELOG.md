@@ -1,6 +1,6 @@
 # Historique des versions — À Quai
 
-## Non publié — « Gérer une dotation », suivi des mobilités et des départs, cloisonnement des dossiers (numéro de version à décider)
+## [3.77.0] - 2027-01-01 — « Gérer une dotation », suivi des mobilités et des départs, cloisonnement des dossiers
 
 **Un seul bouton sur l'accueil : « Gérer une dotation »** (remplace « Nouvelle attribution »), puis « Que voulez-vous faire ? » :
 - **Une personne arrive** : nom et prénom ; un dossier existant à ce nom est signalé avant d'en créer un autre, sinon le
