@@ -18,6 +18,8 @@ from models.workflow import (
     describe_assignment_condition, extract_items, normalize_resource_field_schema,
 )
 from models.dossier import sync_person_and_dossier
+from models.followup import merge_closed_accesses, open_mobility_checks, record_closed_accesses
+from models.service_tasks import forget_regiven
 from models.inventory import align_fields, align_with_embedded_schema, schema_key_set, resolve_identifier_key
 from models.units import find_holder_unit
 from models.settings import get_app_settings, DEFAULT_APP_SETTINGS, get_dpo_email
@@ -394,6 +396,9 @@ def persist_form(payload, allow_locked_update=False):
         row["dossier_id"] = dossier_id
         row["person_id"] = person_id
         row["assigned_at"] = payload.get("meta", {}).get("assignedAt") or row["assigned_at"]
+        in_restitution = status in ("partial_return", "returned") or (status == "awaiting_signature" and _has_restitution_data(payload))
+        if in_restitution:
+            merge_closed_accesses(connection, form_id, payload, items)
         row["payload_json"] = json.dumps(payload, ensure_ascii=False)
 
         if exists:
@@ -461,6 +466,10 @@ def persist_form(payload, allow_locked_update=False):
                 for item in items
             ],
         )
+        forget_regiven(connection, form_id, payload)
+        open_mobility_checks(connection, form_id, payload, items)
+        if in_restitution:
+            record_closed_accesses(connection, form_id, payload)
         # Parc : alimente unites et journal (ne doit jamais empecher l'enregistrement du dossier).
         try:
             from models.units import sync_units_for_form

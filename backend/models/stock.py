@@ -144,31 +144,34 @@ def sync_stock_for_form(connection, form_id, config=None):
         fields = align_fields(_fields_of(details), resource["fields"])
         quantity = _as_quantity(fields.get(resource["quantity"])) if resource["quantity"] else 1
         variant = str(fields.get(resource["variant"]) or "").strip() if resource["variant"] else ""
-        when = _when(form["assigned_at"] or form["updated_at"])
+        # Redonnee par un ajustement : nouvelle remise, comptee a part de la premiere.
+        again = f":{details.get('adjustmentId')}" if details.get("regivenAt") else ""
+        when = _when(details.get("regivenAt") or form["assigned_at"] or form["updated_at"])
 
         existing = connection.execute(
             "SELECT COALESCE(SUM(quantity), 0) AS net, MIN(variant) AS variant, COUNT(*) AS n FROM resource_stock_movements"
-            " WHERE form_id = ? AND resource_code = ? AND movement_type IN ('assigned', 'assign_correction')", (form_id, code)
+            " WHERE form_id = ? AND resource_code = ? AND movement_type IN ('assigned', 'assign_correction')"
+            " AND dedupe_key LIKE ?", (form_id, code, f"%{again}")
         ).fetchone()
         if existing["n"]:
             variant = existing["variant"] or ""  # la variante est celle de la REMISE : un changement de taille apres signature ne fausse pas les soldes
         if not existing["n"]:
-            added += _move(connection, code, variant, -quantity, "assigned", when, f"assign:{form_id}:{code}", form_id, label)
+            added += _move(connection, code, variant, -quantity, "assigned", when, f"assign:{form_id}:{code}{again}", form_id, label)
         elif existing["net"] != -quantity:
             added += _move(connection, code, existing["variant"], -quantity - existing["net"], "assign_correction", when,
-                           f"assign_fix:{form_id}:{code}:{quantity}", form_id, label, notes="Quantité modifiée après la signature")
+                           f"assign_fix:{form_id}:{code}:{quantity}{again}", form_id, label, notes="Quantité modifiée après la signature")
 
         condition = item["return_condition"] or "pending"
         returned_when = _when(item["returned_at"] or form["returned_at"] or form["updated_at"])
         if returned_when < when:
             returned_when = when
         if condition in READY_CONDITIONS:
-            added += _move(connection, code, variant, quantity, "returned", returned_when, f"returned:{form_id}:{code}", form_id, label)
+            added += _move(connection, code, variant, quantity, "returned", returned_when, f"returned:{form_id}:{code}{again}", form_id, label)
         elif condition in DEGRADED_CONDITIONS:
-            added += _move(connection, code, variant, 0, "returned_degraded", returned_when, f"returned_degraded:{form_id}:{code}",
+            added += _move(connection, code, variant, 0, "returned_degraded", returned_when, f"returned_degraded:{form_id}:{code}{again}",
                            form_id, label, notes=f"{quantity} retourné(s) dégradé(s) : non remis en stock")
         elif condition == "non_restitue":
-            added += _move(connection, code, variant, 0, "lost_by_holder", returned_when, f"lost_by_holder:{form_id}:{code}",
+            added += _move(connection, code, variant, 0, "lost_by_holder", returned_when, f"lost_by_holder:{form_id}:{code}{again}",
                            form_id, label, notes=f"{quantity} non restitué(s)")
     return added
 

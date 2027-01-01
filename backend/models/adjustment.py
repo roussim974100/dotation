@@ -48,6 +48,21 @@ def _resource_key(resource):
     return str(resource.get("code") or resource.get("id") or "").strip()
 
 
+def _replace_returned_entry(resources, restitution, entry, now):
+    """Une ressource déjà rendue puis redonnée repart de zéro : sans cela, la nouvelle hériterait de l'état « rendu » de la première
+    (même clé), donc ne serait ni détenue, ni à fermer au départ. Renvoie l'ancienne attribution, conservée dans l'historique."""
+    key = _resource_key(entry)
+    previous = [r for r in resources["additional"] if isinstance(r, dict) and r.get("selected") and _resource_key(r) == key]
+    state = restitution["items"].pop(key, None)
+    if isinstance(restitution.get("immaterielActions"), dict):
+        restitution["immaterielActions"].pop(key, None)
+    if not previous and not state:
+        return None
+    resources["additional"] = [r for r in resources["additional"] if not any(r is old for old in previous)]
+    entry["regivenAt"] = now
+    return {"resources": previous, "restitution": state}
+
+
 def _build_signature(raw, now):
     """Signature d'un geste. `raw` = {mode, signatureDataUrl, reason, substitute: {name, quality}}."""
     raw = raw if isinstance(raw, dict) else {}
@@ -133,7 +148,11 @@ def apply_adjustment(payload, body, actor, now=None):
         items = restitution["items"] = {}
     for withdrawal in withdrawals:
         items[withdrawal["key"]] = {"state": withdrawal["state"], "notes": withdrawal["notes"], "returnedAt": now, "adjustmentId": event_id}
+    regiven = {}
     for entry in additions:
+        previous = _replace_returned_entry(resources, restitution, entry, now)
+        if previous:
+            regiven[_resource_key(entry)] = previous
         entry["adjustmentId"] = event_id
         entry["assignedAt"] = now
         resources["additional"].append(entry)
@@ -151,6 +170,8 @@ def apply_adjustment(payload, body, actor, now=None):
         "ajouts": [_resource_summary(entry) for entry in additions],
         "retraits": [{"key": w["key"], "label": labels.get(w["key"], w["key"]), "state": w["state"], "notes": w["notes"]} for w in withdrawals],
         "service": service_change,
+        "controle": bool(service_change),  # ouvre un controle de ce qui est conserve (models/followup.py)
+        "redonnees": regiven,  # {cle: ancienne attribution et son retour} ; remet a zero les « Fait » (service_tasks.forget_regiven)
         "signature": signature,
         "status": derive_adjustment_status(signature),
     }

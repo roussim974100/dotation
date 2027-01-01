@@ -47,6 +47,12 @@
       actionLabel: "Voir la liste",
       run: (task) => openServiceTasksModal(task, "Ressources à fermer", "Fait : fermé"),
     },
+    mobility_check: {
+      title: (task) => plural(task.count, "changement de service à contrôler", "changements de service à contrôler"),
+      detail: () => "Ouvrez la fiche et répondez pour chaque ressource conservée, même si rien ne change.",
+      actionLabel: "Voir la liste",
+      run: goTo,
+    },
     resources_missing_service: {
       title: (task) => `${plural(task.count, "ressource sans service référent", "ressources sans service référent")}`,
       detail: () => "Choisissez le service de chacune : ses titulaires seront prévenus des actions à mener.",
@@ -345,6 +351,23 @@
     });
   }
 
+  // Contrôles ouverts par un changement de service : on répond sur la fiche (js/follow-up.js), pas ici.
+  function mountMobilityChecks(container, task) {
+    container.innerHTML = `
+      <div class="table-responsive">
+        <table class="table align-middle service-tasks__table">
+          <thead><tr><th>Personne</th><th>Changement</th><th>Avancement</th><th>Ancienneté</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>${task.items.map((item) => `<tr>
+            <td data-label="Personne">${esc(item.who)}</td>
+            <td data-label="Changement">${esc(item.from || "sans service")} → ${esc(item.to)}</td>
+            <td data-label="Avancement">${item.settled} sur ${item.total}</td>
+            <td data-label="Ancienneté">${ageLabel(item)}</td>
+            <td data-label="Actions" class="service-tasks__actions">${item.can_open ? `<a class="btn btn-sm btn-primary" href="form.html?id=${encodeURIComponent(item.form_id)}#followUpPanel">Ouvrir le contrôle</a>` : ""}</td>
+          </tr>`).join("")}</tbody>
+        </table>
+      </div>`;
+  }
+
   // Ce qui a été terminé ces 30 derniers jours : permet de vérifier, et de rouvrir un « Fait » enregistré par erreur.
   function mountRecentDone(container, items, hooks = {}) {
     if (!items.length) {
@@ -430,5 +453,5 @@
     backdrop.querySelector("#serviceTasksTitle").focus();
   }
 
-  window.AQuaiNotifications = { togglePanel, openPanel, closePanel, NOTIFICATION_KINDS, mountServiceTasks, mountRecentDone, esc, plural };
+  window.AQuaiNotifications = { togglePanel, openPanel, closePanel, NOTIFICATION_KINDS, mountServiceTasks, mountMobilityChecks, mountRecentDone, esc, plural };
 })();

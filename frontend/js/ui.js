@@ -881,7 +881,7 @@ function loadNotificationsScript() {
   }
   notificationsScriptPromise = notificationsScriptPromise || new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = "/js/notifications.js?v=20261122a";
+    script.src = "/js/notifications.js?v=20270101a";
     script.onload = resolve;
     script.onerror = () => {
       notificationsScriptPromise = null;

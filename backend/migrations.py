@@ -249,6 +249,19 @@ def _m_service_tasks(connection):
         baseline_existing(connection)
 
 
+def _m_mobility_checks(connection):
+    """Controle ouvert par un changement de service : une ligne par ressource conservee, avec sa reponse (models/followup.py).
+    Les changements de service anterieurs ne sont pas repris."""
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS mobility_checks ("
+        "id TEXT PRIMARY KEY, form_id TEXT NOT NULL, from_service TEXT, to_service TEXT, created_at TEXT NOT NULL, created_by TEXT)")
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_mobility_checks_form ON mobility_checks(form_id)")
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS mobility_check_items ("
+        "check_id TEXT NOT NULL, item_key TEXT NOT NULL, label TEXT, decision TEXT, note TEXT, decided_at TEXT, decided_by TEXT, "
+        "done_at TEXT, done_by TEXT, PRIMARY KEY (check_id, item_key))")
+
+
 MIGRATIONS = [
     (1, "baseline", _m_baseline),
     (2, "identifiants_de_champs", _m_field_ids),
@@ -260,6 +273,7 @@ MIGRATIONS = [
     (8, "rattrapage_reservations_bloquees", _m_recompute_stuck_reservations),
     (9, "titulaires_de_service", _m_service_referents),
     (10, "taches_de_service", _m_service_tasks),
+    (11, "controles_de_mobilite", _m_mobility_checks),
 ]
 
 

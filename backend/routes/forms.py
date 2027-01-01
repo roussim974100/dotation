@@ -17,6 +17,8 @@ from database import get_db, normalize_reference_row
 from auth import login_required, permission_required, has_permission, get_request_client_ip, rate_limit, current_user
 from environment import raw_version
 from models.access import accessible_form_ids, can_access_form, service_scope
+from models.followup import answer_mobility, departure_progress, form_mobility
+from models.notifications import clear_cache
 from models.adjustment import apply_adjustment, complete_adjustment_signature, public_event
 def _masked_viewer():
     """Profil a donnees masquees : il ne peut pas reenregistrer un dossier, il y ecrirait les valeurs masquees (« ***… »)."""
@@ -35,7 +37,7 @@ from models.workflow import (
     summarize_resource_item_details, collect_resource_entries,
     derive_restitution_workflow_status, collect_resource_validation_errors,
 )
-from models.forms import persist_form, row_to_summary, get_form
+from models.forms import _has_restitution_data, persist_form, row_to_summary, get_form
 from models.settings import get_app_settings, DEFAULT_APP_SETTINGS
 from pdf.attribution import build_pdf_bytes
 from pdf.restitution import build_restitution_pdf_bytes
@@ -282,11 +284,13 @@ def list_forms():
             params,
         ).fetchone()
         warning_days = int(get_app_settings(connection).get("timing_warning_days") or DEFAULT_APP_SETTINGS["timing_warning_days"])
+        # « Fait » d'un acces a fermer : change la progression d'une restitution sans changer la date du dossier.
+        closed = connection.execute("SELECT COUNT(*), COALESCE(MAX(done_at),'') FROM service_task_done").fetchone()
         # Le resume depend aussi de l'utilisateur (filtre service), du seuil de pilotage, de la date du jour
         # (statuts En retard / En danger) et de la version de l'application : sans eux, un 304 servirait des
         # donnees perimees - notamment juste apres une mise a jour qui change le CALCUL du resume (ex. 3.74.3,
         # Progression/Pilotage) sans toucher updated_at des dossiers deja en base.
-        etag_source = f"{fingerprint[0]}:{fingerprint[1]}:{(user or {}).get('username', '')}:{can_view_all}:{masked}:{warning_days}:{datetime.now().date().isoformat()}:{raw_version()}:{_PROCESS_BOOT_ID}"
+        etag_source = f"{fingerprint[0]}:{fingerprint[1]}:{closed[0]}:{closed[1]}:{(user or {}).get('username', '')}:{can_view_all}:{masked}:{warning_days}:{datetime.now().date().isoformat()}:{raw_version()}:{_PROCESS_BOOT_ID}"
         etag = hashlib.md5(etag_source.encode()).hexdigest()
 
         # La compression gzip transforme l'ETag en validateur faible (W/...) : on compare la valeur nue.
@@ -870,6 +874,46 @@ def _adjustment_guard(form_id):
 def _summary_without_data(form_data):
     """Resume du dossier SANS `data` (le dossier complet, image de signature comprise, n'est jamais renvoye par ces routes)."""
     return {key: value for key, value in (form_data.get("summary") or {}).items() if key != "data"}
+
+
+@bp.route("/api/forms/<form_id>/follow-up", methods=["GET"])
+@login_required
+@permission_required("forms.read_detail")
+def get_follow_up(form_id):
+    """Suivi d'un changement de service et d'un depart (models/followup.py). Aucune donnee sur la personne."""
+    form_data = get_form(form_id, raw=True)  # seuls des libelles et des etats en sortent, jamais le dossier
+    if not form_data:
+        return jsonify({"error": "not_found"}), 404
+    return jsonify(_follow_up(form_id, form_data))
+
+
+@bp.route("/api/forms/<form_id>/follow-up", methods=["POST"])
+@login_required
+@permission_required("forms.followup")
+def answer_follow_up(form_id):
+    """Reponse a une ou plusieurs lignes du controle : {checkId, itemKeys, decision, note} ou {checkId, itemKeys, done: true}."""
+    body = request.get_json(silent=True) or {}
+    with get_db() as connection:
+        error = answer_mobility(connection, current_user(), form_id, body.get("checkId"), body.get("itemKeys"),
+                                body.get("decision"), body.get("note"), body.get("done") is True)
+    if error:
+        return jsonify({"error": error[0]}), error[1]
+    clear_cache()
+    form_data = get_form(form_id, raw=True)
+    return jsonify(_follow_up(form_id, form_data))
+
+
+def _follow_up(form_id, form_data):
+    status = form_data["summary"]["status"]
+    in_restitution = status in ("partial_return", "returned") or (status == "awaiting_signature" and _has_restitution_data(form_data["data"]))
+    with get_db() as connection:
+        mobility = form_mobility(connection, form_id)
+        departure = departure_progress(connection, form_id, form_data["data"], in_restitution)
+    if _masked_viewer():
+        for check in mobility:
+            for item in check["items"]:
+                item["note"] = ""  # texte libre : peut nommer la personne
+    return {"canAnswer": has_permission("forms.followup"), "mobility": mobility, "departure": departure}
 
 
 def _log_adjustment(form_id, form_data, action_type, label, event):

@@ -13,6 +13,7 @@
   let tasks = [];
 
   const SERVICE_KINDS = { service_provision: "Fait : fourni", service_deprovision: "Fait : fermé" };
+  const hasAge = (task) => Boolean(SERVICE_KINDS[task.kind]) || task.kind === "mobility_check";
 
   async function getJson(url) {
     const response = await fetch(url, { credentials: "same-origin" });
@@ -27,7 +28,7 @@
     return tasks
       .filter((task) => !kind || task.kind === kind)
       .map((task) => {
-        if (!lateOnly.checked || !SERVICE_KINDS[task.kind]) {
+        if (!lateOnly.checked || !hasAge(task)) {
           return lateOnly.checked ? null : task;  // « seulement en retard » : les tâches sans ancienneté disparaissent
         }
         const items = task.items.filter((item) => item.late);
@@ -60,6 +61,8 @@
       section.appendChild(body);
       if (SERVICE_KINDS[task.kind]) {
         N.mountServiceTasks(body, task, { doneLabel: SERVICE_KINDS[task.kind], onChange: loadRecent, onEmpty: () => reload(false) });
+      } else if (task.kind === "mobility_check") {
+        N.mountMobilityChecks(body, task);
       } else {
         const button = document.createElement("button");
         button.type = "button";

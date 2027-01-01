@@ -5716,3 +5716,41 @@ section.content-card[id^="db-"] {
   flex-wrap: wrap;
   gap: 0.4rem;
 }
+
+/* Suivi d'une mobilité ou d'un départ, en tête de fiche (js/follow-up.js) */
+.follow-up__block + .follow-up__block,
+.follow-up__past {
+  margin-top: 1.25rem;
+}
+
+.follow-up__status {
+  margin-left: 0.5rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.follow-up__line > * + * {
+  margin-top: 0.4rem;
+}
+
+.follow-up__answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.follow-up__answer .form-control {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.follow-up__change .follow-up__answer {
+  margin-top: 0.5rem;
+}
+
+.follow-up__answer [aria-pressed="true"] {
+  font-weight: 700;
+  border-width: 2px;
+}

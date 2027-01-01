@@ -308,6 +308,8 @@ def sync_units_for_form(connection, form_id, keys=None):
         raw = fields.get(identifier_key)
         if not normalize_identifier(raw):
             continue
+        # Objet redonne par un ajustement : nouvelle attribution, a ne pas confondre avec la premiere (memes dossier et unite).
+        again = f":{details.get('adjustmentId')}" if details.get("regivenAt") else ""
         condition = item["return_condition"] or "pending"
         event = ("returned" if condition in READY_CONDITIONS else "returned_degraded" if condition in DEGRADED_CONDITIONS
                  else "lost" if condition == "non_restitue" else None)
@@ -338,8 +340,8 @@ def sync_units_for_form(connection, form_id, keys=None):
             continue
         unit_id, _created = _get_or_create_unit(connection, item["item_key"], raw, fields, origin)
         touched.add(unit_id)
-        assigned_when = _when(form["assigned_at"] or form["updated_at"])
-        added += _record(connection, unit_id, "assigned", assigned_when, f"assign:{form_id}", form_id, label, source="dossier")
+        assigned_when = _when(details.get("regivenAt") or form["assigned_at"] or form["updated_at"])
+        added += _record(connection, unit_id, "assigned", assigned_when, f"assign:{form_id}{again}", form_id, label, source="dossier")
         if event:
             returned_when = _when(item["returned_at"] or form["returned_at"] or form["updated_at"])
             note = fallback_note
@@ -349,7 +351,7 @@ def sync_units_for_form(connection, form_id, keys=None):
                 if returned_when[:10] < assigned_when[:10]:
                     note = f"Date de restitution ({returned_when[:10]}) antérieure à l'attribution : ramenée à la date d'attribution" + (f" ({fallback_note})" if fallback_note else "")
                 returned_when = assigned_when
-            added += _record(connection, unit_id, event, returned_when, f"{event}:{form_id}", form_id, label,
+            added += _record(connection, unit_id, event, returned_when, f"{event}:{form_id}{again}", form_id, label,
                              condition=condition, notes=note, source="dossier")
     # Reservations devenues sans objet : l'objet a ete retire du dossier (ou le dossier a ete annule).
     for row in connection.execute("SELECT DISTINCT unit_id FROM resource_unit_events WHERE form_id = ?", (form_id,)).fetchall():
