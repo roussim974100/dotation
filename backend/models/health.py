@@ -49,6 +49,54 @@ def resync_flat_copies(connection):
     return len(ids)
 
 
+def unsynced_unit_assignments(connection):
+    """Dossiers ou un objet suivi par unite (ex. ordinateur, ecran - identifie par un numero de serie) est marque
+    attribue dans la copie a plat (dotation_items) mais n'a AUCUNE unite de parc correspondante actuellement a son
+    nom (resource_units). Signe que sync_units_for_form (appele par persist_form) a echoue silencieusement : son
+    erreur n'est capturee que par un `warning` dans le journal applicatif, jamais remontee ni bloquante (voir
+    persist_form, backend/models/forms.py) - angle mort signale par l'audit de perennite du 22/11/2026 (aucun
+    invariant existant ne le detectait). Un objet sans numero de serie saisi est ignore : sync_units_for_form
+    ne tente alors rien non plus, ce n'est pas un echec.
+    Seuls comptent les objets que l'agent est cense detenir en ce moment : ni les objets deja rendus ou declares non
+    restitues (leur unite a legitimement quitte le dossier), ni ceux des brouillons (simple reservation, qui expire ou peut
+    etre partagee), ni ceux sortis du dossier par une action manuelle dans le parc (perdu, reforme, en reparation)."""
+    from models.inventory import DEGRADED_CONDITIONS, READY_CONDITIONS, align_fields, normalize_identifier, _fields_of
+    from models.units import unit_identifier_keys
+    settled = set(READY_CONDITIONS) | set(DEGRADED_CONDITIONS) | {"non_restitue"}
+    try:
+        keys = unit_identifier_keys(connection)
+        if not keys:
+            return 0
+        count = 0
+        for row in connection.execute(
+            "SELECT i.form_id, i.item_key, i.return_condition, i.details_json FROM dotation_items i JOIN dotation_forms f ON f.id = i.form_id "
+            "WHERE i.assigned = 1 AND COALESCE(i.returned, 0) = 0 AND f.status IN ('active', 'partial_return')"
+        ).fetchall():
+            if row["return_condition"] in settled:
+                continue
+            config = keys.get(row["item_key"])
+            if not config:
+                continue
+            try:
+                details = json.loads(row["details_json"] or "{}")
+            except (TypeError, ValueError):
+                continue
+            fields = align_fields(_fields_of(details), config["fields"])
+            identifier = normalize_identifier(fields.get(config["identifier"]))
+            if not identifier:
+                continue
+            held = connection.execute(
+                "SELECT 1 FROM resource_units WHERE resource_code = ? AND ((holder_form_id = ? AND status IN ('assigned', 'reserved')) "
+                "OR (identifier_norm = ? AND status IN ('lost', 'retired', 'maintenance'))) LIMIT 1",
+                (row["item_key"], row["form_id"], identifier),
+            ).fetchone()
+            if not held:
+                count += 1
+        return count
+    except Exception:  # noqa: BLE001 - base ancienne (colonnes/tables absentes) : rien a controler, comme les autres invariants
+        return 0
+
+
 def stock_and_unit_invariants(connection):
     """Invariants des stocks et du parc (comptages seulement) : soldes négatifs, mouvements d'une ressource inconnue, objets sans
     identifiant, ressources de stock saisies sur plusieurs lignes dans un même dossier."""
@@ -67,6 +115,7 @@ def stock_and_unit_invariants(connection):
             "SELECT COUNT(*) FROM resource_units u JOIN dotation_items i ON i.form_id = u.holder_form_id AND i.item_key = u.resource_code "
             "WHERE u.status = 'assigned' AND i.returned = 1"),
         "duplicateItemLines": count("SELECT COUNT(*) FROM (SELECT 1 FROM dotation_items WHERE assigned = 1 GROUP BY form_id, item_key HAVING COUNT(*) > 1)"),
+        "unsyncedUnitAssignments": unsynced_unit_assignments(connection),
     }
 
 
@@ -92,7 +141,8 @@ def database_health(connection):
     labels = {"stockNegativeBalances": "solde(s) de stock négatif(s)", "stockMovementsUnknownResource": "mouvement(s) de stock d'une ressource inconnue",
               "retraitsNonRepercutes": "objet(s) du parc encore attribué(s) alors que le dossier les indique rendus (retrait non répercuté)",
               "unitsWithoutIdentifier": "objet(s) du parc sans identifiant", "unitsUnknownResource": "objet(s) du parc d'une ressource inconnue",
-              "duplicateItemLines": "ressource(s) saisie(s) sur plusieurs lignes dans un même dossier (risque de calcul de stock faussé)"}
+              "duplicateItemLines": "ressource(s) saisie(s) sur plusieurs lignes dans un même dossier (risque de calcul de stock faussé)",
+              "unsyncedUnitAssignments": "objet(s) attribué(s) dans le dossier mais absent(s) du parc (échec silencieux de synchronisation à rattraper)"}
     for key, label in labels.items():
         if invariants[key]:
             problems.append(f"{invariants[key]} {label}.")

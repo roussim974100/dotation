@@ -536,10 +536,15 @@ function summarizeDraftProgressFromPayload(payload = {}) {
 function getDraftProgressMetrics(draft) {
   if (Number.isFinite(draft.completedResources) && Number.isFinite(draft.totalResources)) {
     const isOnboarded = ["active", "returned", "partial_return", "cancelled"].includes(draft.status);
+    // En phase de restitution, "late"/le libellé viennent de summarize_restitution_progress (backend) et sont
+    // déjà parlants ("Restitution en retard") : ne pas les écraser par le "À compléter" pensé pour l'attribution
+    // (date de prise de poste dépassée), qui ne veut rien dire une fois la restitution en cours.
+    const inRestitutionPhase = ["returned", "partial_return"].includes(draft.status)
+      || (draft.status === "awaiting_signature" && hasRestitutionData(draft));
     let timingStatus = draft.timingStatus || "neutral";
     let timingLabel = draft.timingLabel || "À planifier";
-    // Neutraliser le retard pour les dossiers où la personne est en poste
-    if (isOnboarded && timingStatus === "late") {
+    // Neutraliser le retard pour les dossiers où la personne est en poste (hors restitution)
+    if (isOnboarded && !inRestitutionPhase && timingStatus === "late") {
       timingStatus = "neutral";
       timingLabel = draft.completedResources >= draft.totalResources ? "Prêt" : "À compléter";
     }
@@ -1046,6 +1051,10 @@ function buildDraftActionButtons(draft, options) {
   const personItems = (canCreate && ["returned", "partial_return"].includes(status))
     ? [{ action: "newAssignmentForPerson", id, label: "Nouvelle attribution pour cette personne" }]
     : [];
+  // Dossier resté « en cours » : diagnostic + clôture forcée si la seule raison est un objet "Non restitué".
+  if (status === "partial_return") {
+    personItems.push({ action: "openRestitutionBlockage", id, label: "Pourquoi ce dossier est bloqué ?" });
+  }
   // "Gérer les ressources" / "Signer l'ajustement" sont déjà proposés en bouton principal ci-dessus
   // (canAdjustHere) : rien à dupliquer dans le menu « … ».
 
@@ -1444,21 +1453,44 @@ async function saveFormData(payload) {
 }
 
 async function deleteDraft(id) {
+  let trashId = null;
   try {
-    await requestJson(`${API_BASE}/${encodeURIComponent(id)}`, {
+    const result = await requestJson(`${API_BASE}/${encodeURIComponent(id)}`, {
       method: "DELETE"
     });
+    trashId = result?.trash_id || null;
   } finally {
     removeCachedDraft(id);
   }
+  return trashId;
 }
 
-function newForm() {
-  if (!(sessionInfo?.permissions?.includes("*") || sessionInfo?.permissions?.includes("forms.create"))) {
-    showToast("Votre profil est en consultation seule. La création de dossier n'est pas autorisée.", "warning");
+async function restoreDeletedDraft(trashId) {
+  await requestJson(`${API_BASE}/trash/${encodeURIComponent(trashId)}/restore`, {
+    method: "POST"
+  });
+  await renderDraftList();
+}
+
+function offerUndoDelete(trashIds, message) {
+  const ids = (Array.isArray(trashIds) ? trashIds : [trashIds]).filter(Boolean);
+  if (!ids.length) {
+    showToast(message, "success");
     return;
   }
-  window.location.href = "form.html";
+  showToast(message, "success", 8000, {
+    label: "Annuler",
+    onClick: async () => {
+      try {
+        for (const trashId of ids) {
+          await restoreDeletedDraft(trashId);
+        }
+        showToast(ids.length > 1 ? "Suppressions annulées." : "Suppression annulée.", "success");
+      } catch (error) {
+        showToast("Impossible d'annuler la suppression.", "error");
+      }
+    }
+  });
 }
 
 function editDraft(id) {
@@ -1473,9 +1505,14 @@ function openRestitution(id) {
   window.location.href = `restitution-phase1.html?id=${encodeURIComponent(id)}`;
 }
 
+function openRestitutionBlockage(id) {
+  window.location.href = `restitution-blocage.html?id=${encodeURIComponent(id)}`;
+}
+
 // Modale "Nouvelle restitution" : une restitution part toujours d'une attribution
 // active sans restitution en cours, on la choisit donc dans cette liste.
-async function openNewRestitutionModal() {
+// Options (fenêtre « Gérer une dotation ») : title, onBack (affiche « Retour »), returnFocus (élément à refocaliser).
+async function openNewRestitutionModal({ title = "Nouvelle restitution", onBack = null, returnFocus = null } = {}) {
   if (!(sessionInfo?.permissions?.includes("*") || sessionInfo?.permissions?.includes("forms.restitution"))) {
     showToast("Votre profil ne permet pas de lancer une restitution.", "warning");
     return;
@@ -1495,7 +1532,10 @@ async function openNewRestitutionModal() {
             <p class="panel-eyebrow">Restitution</p>
             <h2 class="section-title" id="newRestitutionModalTitle">Nouvelle restitution</h2>
           </div>
-          <button class="btn btn-outline-secondary btn-sm" type="button" data-new-restitution-close="true">Fermer</button>
+          <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary btn-sm d-none" type="button" id="newRestitutionBack">Retour</button>
+            <button class="btn btn-outline-secondary btn-sm" type="button" data-new-restitution-close="true">Fermer</button>
+          </div>
         </div>
         <div class="btn-group w-100 mt-3" role="group" aria-label="Type de restitution">
           <button class="btn btn-outline-primary active" type="button" id="newRestitutionModePick" aria-pressed="true">Attribution existante</button>
@@ -1545,10 +1585,22 @@ async function openNewRestitutionModal() {
     modal.setAttribute("aria-hidden", "true");
     document.removeEventListener("keydown", onKeydown);
   };
+  const dismiss = () => {
+    close();
+    returnFocus?.focus?.();
+  };
   const onKeydown = (event) => {
     if (event.key === "Escape") {
-      close();
+      dismiss();
     }
+  };
+
+  document.getElementById("newRestitutionModalTitle").textContent = title;
+  const backButton = document.getElementById("newRestitutionBack");
+  backButton.classList.toggle("d-none", !onBack);
+  backButton.onclick = () => {
+    close();
+    onBack?.();
   };
 
   const renderResults = () => {
@@ -1579,7 +1631,7 @@ async function openNewRestitutionModal() {
   };
 
   modal.querySelectorAll("[data-new-restitution-close]").forEach((btn) => {
-    btn.onclick = close;
+    btn.onclick = dismiss;
   });
   results.onclick = (event) => {
     const item = event.target.closest("[data-new-restitution-id]");
@@ -2355,10 +2407,18 @@ async function ensureAssignmentSignatureLink(id) {
 async function ensureRestitutionSignatureLink(id, validityDays) {
   let result = await requestJson(`${API_BASE}/${encodeURIComponent(id)}/restitution-signature-link`);
   if (!result?.link || result.link.status !== "active" || !result.link.url) {
-    result = await requestJson(`${API_BASE}/${encodeURIComponent(id)}/restitution-signature-link`, {
-      method: "POST",
-      body: validityDays ? JSON.stringify({ validityDays }) : undefined
-    });
+    try {
+      result = await requestJson(`${API_BASE}/${encodeURIComponent(id)}/restitution-signature-link`, {
+        method: "POST",
+        body: validityDays ? JSON.stringify({ validityDays }) : undefined
+      });
+    } catch (error) {
+      // Le serveur explique pourquoi (ex. état du matériel pas encore enregistré) : on l'affiche tel quel.
+      if (error?.payload?.message) {
+        error.message = error.payload.message;
+      }
+      throw error;
+    }
   }
   return {
     link: result.link,
@@ -3027,10 +3087,12 @@ async function deleteSelectedDrafts() {
     return;
   }
 
+  const trashIds = [];
   for (const id of ids) {
-    await deleteDraft(id);
+    trashIds.push(await deleteDraft(id));
   }
   await renderDraftList();
+  offerUndoDelete(trashIds, ids.length > 1 ? `${ids.length} dossiers supprimés.` : "Dossier supprimé.");
 }
 function bindSelectionActions(canExport, canDelete) {
   // Branche le "tout sélectionner" et les actions groupées.
@@ -3116,8 +3178,9 @@ async function removeDraft(id) {
     return;
   }
 
-  await deleteDraft(id);
+  const trashId = await deleteDraft(id);
   await renderDraftList();
+  offerUndoDelete(trashId, `Dossier « ${item.summary.title} » supprimé.`);
 }
 
 function formatDate(value) {
@@ -3479,7 +3542,6 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("exportMenu")?.classList.remove("d-none");
     }
     if (user && (user.permissions.includes("forms.create") || user.permissions.includes("*"))) {
-      document.getElementById("newFormBtn")?.classList.remove("d-none");
       document.getElementById("emptyStateNewFormBtn")?.classList.remove("d-none");
     }
     if (user && (user.permissions.includes("forms.restitution") || user.permissions.includes("*"))) {
@@ -3488,13 +3550,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     renderDashboardSignatureLinkNotice();
   });
-  document.getElementById("newFormBtn")?.addEventListener("click", newForm);
-  document.getElementById("emptyStateNewFormBtn")?.addEventListener("click", newForm);
+  // #newFormBtn et #emptyStateNewFormBtn : dotation-modal.js.
   document.getElementById("newRestitutionBtn")?.addEventListener("click", () => { void openNewRestitutionModal(); });
   document.getElementById("emptyStateNewRestitutionBtn")?.addEventListener("click", () => { void openNewRestitutionModal(); });
 
   const DRAFT_ACTION_MAP = {
-    editDraft, openRestitution, newAssignmentForPerson, exportDraftPdf, exportRestitutionPdf,
+    editDraft, openRestitution, openRestitutionBlockage, newAssignmentForPerson, exportDraftPdf, exportRestitutionPdf,
     shareSignatureLink, copyRestitutionSignatureLink,
     prepareAssignmentInfoEmail, prepareRestitutionInfoEmail,
     prepareDraftPdfEmail, prepareRestitutionPdfEmail,

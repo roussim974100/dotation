@@ -1,10 +1,12 @@
 import bcrypt
+import json
 import os
 import secrets
 
 from flask import Blueprint, jsonify, make_response, redirect, request, send_from_directory, session
 
 from config import FRONTEND_DIR, FRONTEND_ASSETS_DIR, CITY_LOGO_URL, CITY_LOGO_PATH
+from environment import base_version, raw_version
 from utils import utc_now
 from database import get_db, get_users_db
 from auth import (
@@ -22,6 +24,8 @@ from models.settings import DEFAULT_APP_SETTINGS, get_app_settings, build_public
 import re
 
 bp = Blueprint("pages", __name__)
+
+RELEASE_NOTES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "release_notes.json")
 
 
 UNKNOWN_LOGIN_LABEL = "(identifiant inconnu)"
@@ -264,6 +268,12 @@ def restitution_phase1_page():
     return send_from_directory(FRONTEND_DIR, "restitution-phase1.html")
 
 
+@bp.route("/restitution-blocage.html")
+@login_required
+def restitution_blocage_page():
+    return send_from_directory(FRONTEND_DIR, "restitution-blocage.html")
+
+
 @bp.route("/about.html")
 @login_required
 def about_page():
@@ -463,6 +473,15 @@ def session_route():
         with get_db() as connection:
             user["notifications_count"] = open_tasks_count(connection, user)  # lu a chaque controle de session (ui.js)
     return jsonify(user)
+
+
+@bp.route("/api/release-notes", methods=["GET"])
+@login_required
+def release_notes():
+    """Nouveautes lisibles par tous (fenetre « Nouveautes », js/release-notes.js). Redigees a la main dans
+    backend/release_notes.json : le CHANGELOG, technique, n'est pas fait pour les utilisateurs."""
+    with open(RELEASE_NOTES_FILE, encoding="utf-8") as handle:
+        return jsonify({"current": base_version(raw_version()), "versions": json.load(handle)})
 
 
 @bp.route("/api/me/password", methods=["POST"])

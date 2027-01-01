@@ -2754,6 +2754,18 @@ async function prefillIdentityFromForm(sourceId) {
   }
 }
 
+// Nom et prénom saisis dans « Gérer une dotation » (dotation-modal.js) : lus une seule fois, puis effacés.
+function prefillIdentityFromDotation() {
+  try {
+    const identity = JSON.parse(sessionStorage.getItem("dotationPrefill") || "{}");
+    sessionStorage.removeItem("dotationPrefill");
+    ["nom", "prenom"].forEach((key) => {
+      const field = document.getElementById(key);
+      if (field && identity[key]) field.value = identity[key];
+    });
+  } catch (error) { /* stockage indisponible ou illisible : formulaire vide */ }
+}
+
 async function loadDraftFromUrl(signaturePad) {
   // Ouvre une fiche existante si l'URL contient id=...
   const params = new URLSearchParams(window.location.search);
@@ -2763,6 +2775,8 @@ async function loadDraftFromUrl(signaturePad) {
     const prefillFrom = params.get("prefillFrom");
     if (prefillFrom) {
       await prefillIdentityFromForm(prefillFrom);
+    } else {
+      prefillIdentityFromDotation();
     }
     form.dataset.draftId = "";
     form.dataset.lockedAt = "";
@@ -3210,7 +3224,9 @@ async function saveDraft(signaturePad) {
         ? "Cette fiche est signée et verrouillée. Elle ne peut plus être modifiée."
         : error.message === "form_conflict"
           ? "Cette fiche a été modifiée par une autre personne (ou dans un autre onglet) depuis son ouverture. Rechargez la page pour voir la dernière version, puis refaites votre modification : rien n'a été écrasé."
-          : "Impossible d'enregistrer la fiche."
+          : error.message === "resource_already_held"
+            ? "Le numéro de série saisi est déjà attribué à un autre dossier actif. Vérifiez qu'il a bien été restitué, ou corrigez la saisie."
+            : "Impossible d'enregistrer la fiche."
     );
   }
 }

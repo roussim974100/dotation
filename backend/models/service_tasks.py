@@ -2,7 +2,7 @@
 
 - « à fournir » : un élément attribué dans un dossier qui n'est pas encore (ou plus) en restitution — le service émetteur de la
   ressource prépare ou crée (compte, accès, matériel). Disparaît quand le dossier est annulé, restitué, ou que l'élément est retiré.
-- « à fermer » : un dossier en restitution contient une ressource SANS retour physique (compte, accès : `requires_return` faux) —
+- « à fermer » : un dossier en restitution (signature de la restitution encore attendue comprise) contient une ressource SANS retour physique (compte, accès : `requires_return` faux) —
   le service émetteur la désactive ; de même quand un AJUSTEMENT retire une telle ressource d'un dossier resté actif (l'élément est
   alors marqué rendu). (Le matériel à rendre est déjà suivi par la restitution elle-même.)
 
@@ -18,6 +18,7 @@ date de restitution (à fermer). Pas d'e-mail : c'est un état visible dans la c
 
 Qui voit quoi : les titulaires du service de la ressource. Sans titulaire actif, les administrateurs (`users.manage`). Le nom de la
 personne n'apparaît que pour un lecteur en portée « complète » (`data_scope`) : un profil masqué voit « dossier du jj/mm/aaaa »."""
+import json
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -55,6 +56,27 @@ def purge_orphans(connection):
     return connection.execute("DELETE FROM service_task_done WHERE form_id NOT IN (SELECT id FROM dotation_forms)").rowcount
 
 
+def forget_regiven(connection, form_id, payload):
+    """Ressource rendue puis redonnée par un ajustement : les « Fait » d'avant ne valent plus (à fournir, puis à fermer, de nouveau).
+    Ceux d'après sont gardés : rejouable à chaque enregistrement du dossier. Le journal conserve les anciens."""
+    for event in payload.get("ajustements") or []:
+        for item_key in (event.get("redonnees") or {}) if isinstance(event, dict) else ():
+            connection.execute("DELETE FROM service_task_done WHERE form_id = ? AND item_key = ? AND done_at < ?",
+                               (str(form_id), item_key, event.get("at") or ""))
+
+
+def _register_restitution_rule(connection):
+    """Fonction SQL in_restitution(payload_json) : même règle que le statut affiché, sans la réécrire en SQL."""
+    from models.forms import _has_restitution_data
+
+    def in_restitution(text):
+        try:
+            return int(_has_restitution_data(json.loads(text or "{}")))
+        except (TypeError, ValueError, AttributeError):
+            return 0
+    connection.create_function("in_restitution", 1, in_restitution)
+
+
 def _active_account_names():
     from database import get_users_db
     with get_users_db() as users:
@@ -81,13 +103,18 @@ def age_days(value, now=None):
 def _candidate_rows(connection, kind, form_id=None):
     """Éléments qui appellent une action de ce type, sans « Fait » enregistré."""
     done_kind = _DONE_KIND[kind]
+    _register_restitution_rule(connection)
+    # « En attente de signature » désigne une arrivée OU une restitution : les accès d'un départ se ferment sans attendre la signature.
+    leaving = "(CASE WHEN f.status = 'awaiting_signature' THEN in_restitution(f.payload_json) ELSE 0 END) = 1"
     if kind == KIND_PROVISION:
-        condition = f"f.status IN ({','.join('?' * len(PROVISION_STATUSES))}) AND i.returned = 0"
+        condition = f"NOT {leaving} AND f.status IN ({','.join('?' * len(PROVISION_STATUSES))}) AND i.returned = 0"
         params = list(PROVISION_STATUSES)
-        since = "f.created_at"
+        # Ajoutée par un ajustement : l'ancienneté part de l'ajout, pas de la création du dossier.
+        since = ("COALESCE(CASE WHEN json_valid(i.details_json) AND json_extract(i.details_json, '$.adjustmentId') IS NOT NULL "
+                 "THEN json_extract(i.details_json, '$.assignedAt') END, f.created_at)")
     else:
         # Dossier en restitution, OU élément retiré par un ajustement (le dossier reste actif, l'élément est marqué rendu).
-        condition = (f"(f.status IN ({','.join('?' * len(DEPROVISION_STATUSES))}) "
+        condition = (f"({leaving} OR f.status IN ({','.join('?' * len(DEPROVISION_STATUSES))}) "
                      f"OR (f.status IN ({','.join('?' * len(PROVISION_STATUSES))}) AND i.returned = 1)) AND COALESCE(r.requires_return, 1) = 0")
         params = list(DEPROVISION_STATUSES) + list(PROVISION_STATUSES)
         since = "COALESCE(i.returned_at, f.returned_at, f.updated_at)"
@@ -178,6 +205,9 @@ def mark_done(connection, user, kind, form_id, item_key):
         (_DONE_KIND[kind], str(form_id), str(item_key), now, user.get("username")))
     insert_app_log(connection, "admin", "service_task_done", "Tâche de service terminée", "form", str(form_id),
                    {"kind": _DONE_KIND[kind], "resource": str(item_key), "service": visible[0]["service"]}, actor=user.get("username"))
+    if kind == KIND_DEPROVISION:
+        from models.followup import mirror_service_done
+        mirror_service_done(connection, form_id, item_key, True)
     return True, None
 
 
@@ -229,6 +259,9 @@ def reopen(connection, user, kind, form_id, item_key):
     if not allowed:
         return False, "task_not_found"
     connection.execute("DELETE FROM service_task_done WHERE kind = ? AND form_id = ? AND item_key = ?", (_DONE_KIND[kind], str(form_id), str(item_key)))
+    if kind == KIND_DEPROVISION:
+        from models.followup import mirror_service_done
+        mirror_service_done(connection, form_id, item_key, False)
     insert_app_log(connection, "admin", "service_task_reopened", "Tâche de service rouverte", "form", str(form_id),
                    {"kind": _DONE_KIND[kind], "resource": str(item_key), "service": allowed[0]["service"]}, actor=user.get("username"))
     return True, None

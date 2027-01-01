@@ -3,6 +3,7 @@ from flask import Blueprint, jsonify, request, session as flask_session
 from utils import utc_now, AppError
 from database import get_db
 from auth import login_required, has_permission, get_request_client_ip
+from models.access import can_access_form
 from models.audit import current_actor, insert_audit_event, insert_app_log
 from models.workflow import collect_resource_validation_errors, derive_restitution_workflow_status
 from models.forms import (
@@ -92,7 +93,7 @@ def create_form_restitution_signature_link_route(form_id):
                 link_type="restitution",
             )
     except AppError as error:
-        return jsonify({"error": error.code}), error.status
+        return jsonify({"error": error.code, "message": error.message}), error.status
     return jsonify({"link": serialize_signature_link(link_row)}), 201
 
 
@@ -139,7 +140,7 @@ def create_form_adjustment_signature_link_route(form_id):
 def revoke_signature_link_route(link_id):
     with get_db() as connection:
         existing_link = get_signature_link_by_id(connection, link_id)
-        if not existing_link:
+        if not existing_link or not can_access_form(connection, existing_link["form_id"]):
             return jsonify({"error": "not_found"}), 404
         required_permission = (
             "forms.restitution" if existing_link["link_type"] == "restitution"
@@ -217,7 +218,7 @@ def submit_signature_token_route(token):
         if link_row["status"] != "active":
             return jsonify({"error": link_row["status"]}), 410
 
-    form_data = get_form(link_row["form_id"])
+    form_data = get_form(link_row["form_id"], raw=True)
     if not form_data:
         return jsonify({"error": "not_found"}), 404
 
@@ -331,7 +332,7 @@ def submit_restitution_signature_token_route(token):
         if link_row["status"] != "active":
             return jsonify({"error": link_row["status"]}), 410
 
-    form_data = get_form(link_row["form_id"])
+    form_data = get_form(link_row["form_id"], raw=True)
     if not form_data:
         return jsonify({"error": "not_found"}), 404
 
@@ -438,7 +439,7 @@ def submit_adjustment_signature_token_route(token):
         if link_row["status"] != "active":
             return jsonify({"error": link_row["status"]}), 410
 
-    form_data = get_form(link_row["form_id"])
+    form_data = get_form(link_row["form_id"], raw=True)
     if not form_data:
         return jsonify({"error": "not_found"}), 404
 

@@ -19,7 +19,7 @@ from utils import generate_id, utc_now
 UNIT_STATUSES = ("in_stock", "reserved", "assigned", "degraded", "maintenance", "lost", "retired", "unknown")
 EVENT_TYPES = ("assigned", "returned", "returned_degraded", "lost", "released", "note", "found", "retired",
                "repair_started", "repair_done", "verified", "correction", "merged", "reserved",
-               "reservation_released", "transferred")
+               "reservation_released", "transferred", "restored")
 # Une reservation (objet choisi dans un dossier pas encore signe) expire apres cette duree sans activite du dossier.
 RESERVATION_DAYS = 30
 
@@ -76,7 +76,7 @@ def next_status(current, event_type):
         return "lost", None if current == "assigned" else "lost_without_assignment"
     if event_type == "released":
         return "in_stock", None
-    if event_type in ("note", "correction", "merged"):
+    if event_type in ("note", "correction", "merged", "restored"):  # « restored » : voir derive_state
         return current or "in_stock", None
     if event_type in ("found", "repair_done", "verified"):
         return "in_stock", None
@@ -102,7 +102,7 @@ def derive_state(events):
     Les reservations sont suivies par dossier et se superposent a l'etat de base : tant qu'un dossier au moins
     reserve l'objet disponible, il apparait « reserve » ; lever la reservation d'un dossier ne libere pas l'objet
     si un autre dossier le reserve encore."""
-    base, holder, reservations = None, None, {}
+    base, holder, reservations, before_release = None, None, {}, {}
     for event in events:
         kind, form = event["event_type"], event.get("form_id")
         if kind == "reserved":
@@ -116,7 +116,13 @@ def derive_state(events):
         if kind == "released":
             # Dossier supprime : n'affecte l'etat de base que s'il detenait l'objet (pas s'il ne faisait que le reserver).
             if holder and holder.get("form_id") == form:
+                before_release[form] = (base, holder)
                 base, holder = "in_stock", None
+            continue
+        if kind == "restored":
+            # Suppression annulee : l'objet revient a son detenteur. L'evenement est date de la suppression qu'il annule, donc
+            # tout ce qui est arrive a l'objet entre-temps (autre attribution, retour, perte) s'applique ensuite et l'emporte.
+            base, holder = before_release.pop(form, (base, holder))
             continue
         base, _anomaly = next_status(base, kind)
         if kind in ("assigned", "transferred"):
@@ -278,6 +284,21 @@ def _has_active_reservation(connection, unit_id, form_id):
     return bool(row and row["event_type"] == "reserved")
 
 
+def _cancel_releases(connection, form_id, label):
+    """Le dossier existe : toute liberation due a sa suppression est donc annulee (dossier restaure depuis la corbeille).
+    Le journal reste immuable : on ajoute un evenement « restored » pour chaque liberation pas encore compensee."""
+    added, seen = 0, {}
+    for row in connection.execute(
+        "SELECT unit_id, occurred_at FROM resource_unit_events WHERE form_id = ? AND event_type = 'released' ORDER BY seq", (form_id,)
+    ).fetchall():
+        rank = seen[row["unit_id"]] = seen.get(row["unit_id"], -1) + 1
+        if _record(connection, row["unit_id"], "restored", row["occurred_at"], f"restore:{form_id}:{rank}", form_id, label,
+                   notes="Suppression du dossier annulée", source="dossier"):
+            recompute_unit(connection, row["unit_id"])
+            added += 1
+    return added
+
+
 def sync_units_for_form(connection, form_id, keys=None):
     """Met le parc a jour d'apres l'etat courant d'un dossier. Idempotent ; ne modifie jamais le dossier."""
     form = connection.execute(
@@ -290,7 +311,7 @@ def sync_units_for_form(connection, form_id, keys=None):
         return 0
     label = _holder_label(form)
     effective = form["status"] in EFFECTIVE_ASSIGNMENT_STATUSES
-    touched, added = set(), 0
+    touched, added = set(), _cancel_releases(connection, form_id, label)
     items = connection.execute(
         "SELECT item_key, returned_at, return_condition, details_json FROM dotation_items WHERE form_id = ? AND assigned = 1", (form_id,)
     ).fetchall()
@@ -308,9 +329,23 @@ def sync_units_for_form(connection, form_id, keys=None):
         raw = fields.get(identifier_key)
         if not normalize_identifier(raw):
             continue
+        # Objet redonne par un ajustement : nouvelle attribution, a ne pas confondre avec la premiere (memes dossier et unite).
+        again = f":{details.get('adjustmentId')}" if details.get("regivenAt") else ""
         condition = item["return_condition"] or "pending"
         event = ("returned" if condition in READY_CONDITIONS else "returned_degraded" if condition in DEGRADED_CONDITIONS
                  else "lost" if condition == "non_restitue" else None)
+        fallback_note = None
+        if not event and condition == "pending" and form["status"] == "returned":
+            # Dossier clos (restitution terminee) SANS etat de retour renseigne pour cet objet (saisie
+            # incomplete au moment de la finalisation, constat du 23/11) : on ne peut pas laisser l'unite
+            # « attribuee » indefiniment a un dossier deja termine, ca bloquerait tout autre dossier qui
+            # saisirait plus tard le meme identifiant pour un materiel legitimement reattribue.
+            # Ne s'applique qu'a "pending" (rien de saisi) : un etat explicite non mappe ici (perdu, autre,
+            # mutualise - cf. RESOLVED_RESTITUTION_STATES dans workflow.py) reste tel quel, ce n'est pas une
+            # saisie manquante (reperage Codex sur la 1re version de ce correctif).
+            event = "returned"
+            condition = "conforme"
+            fallback_note = "État de retour non renseigné à la clôture du dossier ; objet considéré rendu par défaut"
         # Dossier signe (ou restitution qui prouve l'attribution) : attribution effective. Brouillon : simple
         # reservation de l'objet, qui evite qu'un autre dossier le choisisse en meme temps.
         origin = "regularisation" if form["dossier_type"] == "sortie" else "dossier"
@@ -326,18 +361,18 @@ def sync_units_for_form(connection, form_id, keys=None):
             continue
         unit_id, _created = _get_or_create_unit(connection, item["item_key"], raw, fields, origin)
         touched.add(unit_id)
-        assigned_when = _when(form["assigned_at"] or form["updated_at"])
-        added += _record(connection, unit_id, "assigned", assigned_when, f"assign:{form_id}", form_id, label, source="dossier")
+        assigned_when = _when(details.get("regivenAt") or form["assigned_at"] or form["updated_at"])
+        added += _record(connection, unit_id, "assigned", assigned_when, f"assign:{form_id}{again}", form_id, label, source="dossier")
         if event:
             returned_when = _when(item["returned_at"] or form["returned_at"] or form["updated_at"])
-            note = None
+            note = fallback_note
             if returned_when < assigned_when:
                 # Un retour ne peut pas preceder l'attribution : il est ramene a l'attribution (ce qui classe aussi un retour
                 # « du jour » apres l'attribution du jour). On n'annote que si la date est reellement anterieure.
                 if returned_when[:10] < assigned_when[:10]:
-                    note = f"Date de restitution ({returned_when[:10]}) antérieure à l'attribution : ramenée à la date d'attribution"
+                    note = f"Date de restitution ({returned_when[:10]}) antérieure à l'attribution : ramenée à la date d'attribution" + (f" ({fallback_note})" if fallback_note else "")
                 returned_when = assigned_when
-            added += _record(connection, unit_id, event, returned_when, f"{event}:{form_id}", form_id, label,
+            added += _record(connection, unit_id, event, returned_when, f"{event}:{form_id}{again}", form_id, label,
                              condition=condition, notes=note, source="dossier")
     # Reservations devenues sans objet : l'objet a ete retire du dossier (ou le dossier a ete annule).
     for row in connection.execute("SELECT DISTINCT unit_id FROM resource_unit_events WHERE form_id = ?", (form_id,)).fetchall():
@@ -380,7 +415,10 @@ def release_units_for_form(connection, form_id):
             continue
         holds = unit["status"] == "assigned" and unit["holder_form_id"] == form_id
         if holds or _has_active_reservation(connection, row["unit_id"], form_id):
-            if _record(connection, row["unit_id"], "released", utc_now(), f"release:{form_id}", form_id,
+            # Un dossier restaure peut etre supprime de nouveau : chaque liberation a sa propre cle.
+            rank = connection.execute("SELECT COUNT(*) FROM resource_unit_events WHERE unit_id = ? AND form_id = ? AND event_type = 'released'",
+                                      (row["unit_id"], form_id)).fetchone()[0]
+            if _record(connection, row["unit_id"], "released", utc_now(), f"release:{form_id}" + (f":{rank}" if rank else ""), form_id,
                        notes="Dossier supprimé : attribution ou réservation annulée", source="dossier"):
                 recompute_unit(connection, row["unit_id"])
                 count += 1

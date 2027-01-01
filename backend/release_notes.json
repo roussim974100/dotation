@@ -1,0 +1,74 @@
+[
+  {"version": "3.78.0", "date": "2027-01-01", "changes": [
+    {"type": "new", "text": "Un clic sur le numéro de version, en bas de page, affiche les nouveautés. Un point signale une version que vous n'avez pas encore consultée."},
+    {"type": "improved", "text": "Le bouton « Accueil » est présent en haut de toutes les pages, y compris la fiche d'un dossier et la restitution."}
+  ]},
+  {"version": "3.77.1", "date": "2027-01-01", "changes": [
+    {"type": "fixed", "text": "Annuler la suppression d'un dossier rend bien son matériel à la personne, dans le parc comme dans le stock."},
+    {"type": "fixed", "text": "Une personne qui n'a que des accès à fermer peut signer son départ à distance."},
+    {"type": "fixed", "text": "Le contrôle de la base ne signale plus comme anomalies les objets déjà rendus."},
+    {"type": "improved", "text": "Accès aux dossiers supprimés mieux limité à chaque service."}
+  ]},
+  {"version": "3.77.0", "date": "2027-01-01", "changes": [
+    {"type": "new", "text": "Un seul bouton « Gérer une dotation » pour une arrivée, une modification ou un départ."},
+    {"type": "new", "text": "Quand une personne change de service, un contrôle liste ses ressources : inchangé, à modifier, à remplacer ou à retirer."},
+    {"type": "new", "text": "L'avancement d'un départ s'affiche en haut de la fiche : matériel, accès et signature."},
+    {"type": "improved", "text": "Les accès à fermer sont signalés aux services dès que la restitution est enregistrée, sans attendre la signature."},
+    {"type": "improved", "text": "Protection des données renforcée pour les comptes limités à un service ou aux données masquées."}
+  ]},
+  {"version": "3.76.1", "date": "2026-11-23", "changes": [
+    {"type": "fixed", "text": "Du matériel déjà rendu n'empêche plus d'enregistrer un autre dossier."}
+  ]},
+  {"version": "3.76.0", "date": "2026-11-22", "changes": [
+    {"type": "new", "text": "Administration : repérer et fusionner les fiches en double d'une même personne."}
+  ]},
+  {"version": "3.75.0", "date": "2026-11-22", "changes": [
+    {"type": "improved", "text": "Chaque sauvegarde est vérifiée avant son envoi."},
+    {"type": "improved", "text": "Les administrateurs sont prévenus quand des champs de dossier sont à examiner."}
+  ]},
+  {"version": "3.74.4", "date": "2026-11-22", "changes": [
+    {"type": "fixed", "text": "Les comptes et accès fermés comptent bien dans l'avancement d'une restitution."}
+  ]},
+  {"version": "3.74.3", "date": "2026-11-22", "changes": [
+    {"type": "improved", "text": "Pendant une restitution, les colonnes Progression et Pilotage indiquent ce qui a réellement été rendu."},
+    {"type": "new", "text": "Nouvel état « Mutualisé » pour un objet transmis directement à la personne suivante."}
+  ]},
+  {"version": "3.74.2", "date": "2026-11-22", "changes": [
+    {"type": "improved", "text": "Clôturer un dossier malgré un objet non restitué demande un droit particulier, réservé par défaut aux administrateurs."}
+  ]},
+  {"version": "3.74.1", "date": "2026-11-22", "changes": [
+    {"type": "new", "text": "Une restitution peut être clôturée même si un objet n'a pas été rendu."},
+    {"type": "new", "text": "La page « Pourquoi ce dossier est bloqué ? » indique l'objet qui empêche la clôture."}
+  ]},
+  {"version": "3.74.0", "date": "2026-11-22", "changes": [
+    {"type": "new", "text": "Après la suppression d'un dossier, un bouton « Annuler » permet de revenir en arrière."},
+    {"type": "improved", "text": "Un numéro de série déjà attribué à une autre personne ne peut plus être enregistré deux fois."}
+  ]},
+  {"version": "3.73.2", "date": "2026-10-15", "changes": [
+    {"type": "fixed", "text": "Le lien de signature d'une restitution n'est proposé qu'une fois l'état du matériel enregistré."}
+  ]},
+  {"version": "3.73.1", "date": "2026-10-15", "changes": [
+    {"type": "fixed", "text": "La page de signature d'une restitution n'affiche plus que les informations utiles."}
+  ]},
+  {"version": "3.73.0", "date": "2026-10-08", "changes": [
+    {"type": "new", "text": "Un QR code permet de faire signer une restitution sur le téléphone de la personne, juste après l'enregistrement."}
+  ]},
+  {"version": "3.72.1", "date": "2026-10-08", "changes": [
+    {"type": "improved", "text": "Après trop d'échecs de connexion, c'est le poste concerné qui est bloqué quelques minutes, et non le compte."},
+    {"type": "improved", "text": "Le fuseau horaire est indiqué à côté des heures de signature dans les PDF."},
+    {"type": "fixed", "text": "L'application s'affiche correctement sans accès à Internet."}
+  ]},
+  {"version": "3.72.0", "date": "2026-10-07", "changes": [
+    {"type": "new", "text": "Chaque ajustement d'un dossier a sa fiche PDF, à télécharger ou à envoyer par e-mail."},
+    {"type": "new", "text": "La fiche d'un dossier montre ce que chaque service a fait et ce qu'il lui reste à faire."},
+    {"type": "improved", "text": "Les PDF et les exports sont à l'heure locale."},
+    {"type": "improved", "text": "Un mot de passe choisi par un administrateur doit être changé à la première connexion."}
+  ]},
+  {"version": "3.71.0", "date": "2026-10-06", "changes": [
+    {"type": "new", "text": "La page « Mes tâches » réunit tout ce que votre service doit fournir ou fermer."},
+    {"type": "new", "text": "Les tâches en retard sont signalées, puis transmises aux administrateurs après 7 jours."}
+  ]},
+  {"version": "3.70.0", "date": "2026-10-06", "changes": [
+    {"type": "new", "text": "Chaque service est prévenu des ressources à fournir ou à fermer, et les marque « Fait » pour toute l'équipe."}
+  ]}
+]

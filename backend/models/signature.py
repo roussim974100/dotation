@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from utils import generate_id, utc_now, AppError
 from models.audit import insert_audit_event, insert_app_log, current_actor
+from models.workflow import accesses_only_restitution
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +165,13 @@ def create_signature_link(connection, form_id, actor=None, expires_in_hours=72, 
             raise AppError("restitution_not_ready", "La restitution doit être préparée avant de générer un lien.")
         if restitution.get("signatureDataUrl"):
             raise AppError("already_signed", "Cette restitution est déjà signée.")
+        # Sans état de matériel enregistré (Phase 2), le signataire verrait un récapitulatif vide et signerait dans le vide.
+        # Un depart sans materiel a rendre (seulement des acces a fermer) n'a pas d'etat a saisir : l'etape 2 enregistree suffit.
+        if not restitution.get("items") and not accesses_only_restitution(payload):
+            raise AppError(
+                "restitution_items_missing",
+                "Enregistrez d'abord l'état du matériel restitué (étape 2 de la restitution) avant de générer le lien de signature.",
+            )
     elif link_type == "adjustment":
         pending = next((e for e in payload.get("ajustements") or [] if e.get("status") == "pending_signature"), None)
         if not pending:

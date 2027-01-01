@@ -22,9 +22,9 @@
       </div>
     </div>
     <div class="header-actions">
-      <button id="newFormBtn" class="btn btn-primary d-none header-action-btn" type="button">
-        <span class="header-action-btn__icon">+</span>
-        <span class="header-action-btn__text">Nouvelle attribution</span>
+      <button id="newFormBtn" class="btn btn-primary d-none header-action-btn" type="button" aria-label="Gérer une dotation" aria-haspopup="dialog">
+        <span class="header-action-btn__icon" aria-hidden="true">☰</span>
+        <span class="header-action-btn__text">Gérer une dotation</span>
       </button>
       <details id="userMenu" class="user-menu">
         <summary class="btn btn-outline-light" id="userMenuBtn">Mon compte</summary>
@@ -176,14 +176,15 @@
 </div>
 
 <!-- Scripts du branding public et du tableau de bord. -->
-<script src="js/branding.js?v=20261008h"></script>
-<script src="js/ui.js"></script>
-<script src="js/global-search.js"></script>
+<script src="js/branding.js?v=20270101c"></script>
+<script src="js/ui.js?v=20270101b"></script>
+<script src="js/global-search.js?v=20270101a"></script>
 <script src="js/vendor/qrcode-generator.js"></script>
 <script src="js/signature-qr.js?v=20261008h"></script>
-<script src="js/storage.js?v=20261008h"></script>
-<script src="js/adjustment.js?v=20261008a"></script>
-<script src="js/dashboard-preview.js?v=20260928a"></script>
+<script src="js/storage.js?v=20270101a"></script>
+<script src="js/adjustment.js?v=20261122a"></script>
+<script src="js/dotation-modal.js?v=20270101a"></script>
+<script src="js/dashboard-preview.js?v=20261122b"></script>
 <script src="js/dashboard-panel.js"></script>
 </body>
 </html>
