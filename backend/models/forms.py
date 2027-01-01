@@ -616,6 +616,7 @@ def row_to_summary(row, warning_days=None):
     }
     user = current_user()
     if user and user.get("data_scope") == "masked":
+        summary["data"] = mask_payload(payload)  # le dossier complet part aussi au navigateur : il doit etre masque
         summary["nom"] = mask_text(summary["nom"])
         summary["prenom"] = mask_text(summary["prenom"])
         type_label = DOSSIER_TYPE_LABELS.get(summary["dossierType"], "Dossier")
@@ -628,7 +629,9 @@ def row_to_summary(row, warning_days=None):
     return summary
 
 
-def get_form(form_id):
+def get_form(form_id, raw=False):
+    """Dossier complet, masque selon la portee de l'utilisateur. `raw=True` : valeurs reelles, pour relire un dossier
+    AVANT de le reenregistrer (sinon les valeurs masquees remplaceraient les vraies) ; jamais pour repondre au client."""
     with get_db() as connection:
         form_row = connection.execute(
             "SELECT * FROM dotation_forms WHERE id = ?",
@@ -679,7 +682,7 @@ def get_form(form_id):
             payload["meta"]["lockedAt"] = ""
     align_payload_field_names(connection, payload)
     user = current_user()
-    if user and user.get("data_scope") == "masked":
+    if not raw and user and user.get("data_scope") == "masked":
         payload = mask_payload(payload)
 
     return {

@@ -66,6 +66,20 @@ def require_password_change():
 
 
 @app.before_request
+def enforce_form_service_scope():
+    """Toute route connectee portant sur un dossier (/api/forms/<form_id>/...) applique le cloisonnement par service de
+    la liste : un seul endroit, une nouvelle route est couverte d'office. Les liens publics de signature n'ont pas de form_id."""
+    form_id = (request.view_args or {}).get("form_id")
+    if not form_id or not session.get("user"):
+        return None
+    from models.access import can_access_form
+    with get_db() as connection:
+        if not can_access_form(connection, form_id):
+            return jsonify({"error": "not_found"}), 404
+    return None
+
+
+@app.before_request
 def validate_csrf():
     """Valide le token CSRF sur toutes les mutations JSON des endpoints /api/
     pour lesquels l'utilisateur est authentifié."""
