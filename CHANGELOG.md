@@ -1,5 +1,10 @@
 # Historique des versions — À Quai
 
+## Non publié — correctif livré sans changement de version
+
+- Le contrôle de santé quotidien plantait au moment de consigner un problème dans le journal (écriture hors requête) : l'anomalie
+  trouvée restait invisible. Elle est désormais consignée, avec « system » comme auteur. Test : `tests/test_health_log_background.py`.
+
 ## [3.77.0] - 2027-01-01 — « Gérer une dotation », suivi des mobilités et des départs, cloisonnement des dossiers
 
 **Un seul bouton sur l'accueil : « Gérer une dotation »** (remplace « Nouvelle attribution »), puis « Que voulez-vous faire ? » :

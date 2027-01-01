@@ -157,7 +157,7 @@ def insert_app_log(connection, scope, action_type, action_label, target_type=Non
         """,
         (
             generate_id("log"),
-            actor or session.get("user") or "system",
+            actor or (session.get("user") if has_request_context() else None) or "system",  # taches de fond : pas de session
             scope,
             action_type,
             action_label,
