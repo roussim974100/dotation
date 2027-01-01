@@ -56,15 +56,24 @@ def unsynced_unit_assignments(connection):
     erreur n'est capturee que par un `warning` dans le journal applicatif, jamais remontee ni bloquante (voir
     persist_form, backend/models/forms.py) - angle mort signale par l'audit de perennite du 22/11/2026 (aucun
     invariant existant ne le detectait). Un objet sans numero de serie saisi est ignore : sync_units_for_form
-    ne tente alors rien non plus, ce n'est pas un echec."""
-    from models.inventory import align_fields, normalize_identifier, _fields_of
+    ne tente alors rien non plus, ce n'est pas un echec.
+    Seuls comptent les objets que l'agent est cense detenir en ce moment : ni les objets deja rendus ou declares non
+    restitues (leur unite a legitimement quitte le dossier), ni ceux des brouillons (simple reservation, qui expire ou peut
+    etre partagee), ni ceux sortis du dossier par une action manuelle dans le parc (perdu, reforme, en reparation)."""
+    from models.inventory import DEGRADED_CONDITIONS, READY_CONDITIONS, align_fields, normalize_identifier, _fields_of
     from models.units import unit_identifier_keys
+    settled = set(READY_CONDITIONS) | set(DEGRADED_CONDITIONS) | {"non_restitue"}
     try:
         keys = unit_identifier_keys(connection)
         if not keys:
             return 0
         count = 0
-        for row in connection.execute("SELECT form_id, item_key, details_json FROM dotation_items WHERE assigned = 1").fetchall():
+        for row in connection.execute(
+            "SELECT i.form_id, i.item_key, i.return_condition, i.details_json FROM dotation_items i JOIN dotation_forms f ON f.id = i.form_id "
+            "WHERE i.assigned = 1 AND COALESCE(i.returned, 0) = 0 AND f.status IN ('active', 'partial_return')"
+        ).fetchall():
+            if row["return_condition"] in settled:
+                continue
             config = keys.get(row["item_key"])
             if not config:
                 continue
@@ -73,11 +82,13 @@ def unsynced_unit_assignments(connection):
             except (TypeError, ValueError):
                 continue
             fields = align_fields(_fields_of(details), config["fields"])
-            if not normalize_identifier(fields.get(config["identifier"])):
+            identifier = normalize_identifier(fields.get(config["identifier"]))
+            if not identifier:
                 continue
             held = connection.execute(
-                "SELECT 1 FROM resource_units WHERE holder_form_id = ? AND resource_code = ? AND status IN ('assigned', 'reserved') LIMIT 1",
-                (row["form_id"], row["item_key"]),
+                "SELECT 1 FROM resource_units WHERE resource_code = ? AND ((holder_form_id = ? AND status IN ('assigned', 'reserved')) "
+                "OR (identifier_norm = ? AND status IN ('lost', 'retired', 'maintenance'))) LIMIT 1",
+                (row["item_key"], row["form_id"], identifier),
             ).fetchone()
             if not held:
                 count += 1

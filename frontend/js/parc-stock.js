@@ -10,7 +10,7 @@ const STOCK_KINDS = {
 const STOCK_MOVEMENT_LABELS = {
   receipt: "Réception", adjustment: "Ajustement d'inventaire", loss: "Perte / casse en stock", assigned: "Remise à un agent",
   assign_correction: "Correction de quantité", returned: "Retour en stock", returned_degraded: "Retour dégradé (hors stock)",
-  lost_by_holder: "Non restitué", released: "Dossier supprimé : remise annulée"
+  lost_by_holder: "Non restitué", released: "Dossier supprimé : remise annulée", restored: "Suppression annulée : remise rétablie"
 };
 const STOCK_ERRORS = {
   invalid_quantity: "Quantité invalide.", note_required: "Justifiez l'ajustement par une note.",

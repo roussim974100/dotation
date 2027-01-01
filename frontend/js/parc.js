@@ -16,7 +16,7 @@ const PARC_EVENTS = {
   assigned: "Attribué", returned: "Restitué", returned_degraded: "Restitué dégradé", lost: "Perdu / non restitué",
   released: "Libéré", found: "Retrouvé", retired: "Réformé", repair_started: "Mis en réparation",
   repair_done: "Réparation terminée", verified: "Vérifié", correction: "Identifiant corrigé", merged: "Fusion", note: "Note",
-  reserved: "Réservé (brouillon)", reservation_released: "Réservation levée", transferred: "Transféré"
+  reserved: "Réservé (brouillon)", reservation_released: "Réservation levée", transferred: "Transféré", restored: "Suppression du dossier annulée"
 };
 
 const PARC_ANOMALIES = {

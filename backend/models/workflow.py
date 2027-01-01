@@ -724,6 +724,34 @@ def is_restitution_eligible_material_details(details):
     return True
 
 
+_ACCESS_DONE = {"supprime": "Supprimé", "desactive": "Désactivé", "reaffecte": "Réaffecté"}
+_ACCESS_TO_DO = {"supprimer": "À supprimer", "desactiver": "À désactiver", "reaffecter": "À réaffecter"}
+
+
+def accesses_only_restitution(payload):
+    """Vrai pour un depart dont l'etape 2 est enregistree et qui n'a AUCUN materiel a rendre, seulement des acces a fermer."""
+    restitution = payload.get("restitution") or {}
+    if not (restitution.get("signatureStatus") or restitution.get("immaterielActions")):
+        return False  # etape 2 jamais enregistree
+    assigned = [item for item in extract_items(payload) if item["assigned"]]
+    to_return = [item for item in assigned if item["category"] == "materiel"
+                 and is_restitution_eligible_material_details(json.loads(item["details_json"]))]
+    return not to_return and any(item["category"] == "immateriel" for item in assigned)
+
+
+def restitution_access_rows(payload):
+    """Acces presentes au signataire d'un depart sans materiel (jamais les notes internes)."""
+    actions = (payload.get("restitution") or {}).get("immaterielActions") or {}
+    rows = []
+    for item in extract_items(payload):
+        if item["assigned"] and item["category"] == "immateriel":
+            action = actions.get(item["item_key"]) or {}
+            label = _ACCESS_DONE.get(action.get("actionDone")) or _ACCESS_TO_DO.get(action.get("actionToDo")) or "À fermer"
+            rows.append({"label": item["label"], "details": "Accès ou compte", "state": "", "stateLabel": label, "notes": "",
+                         "assignmentSummary": ""})
+    return rows
+
+
 def describe_assignment_condition(item):
     if not isinstance(item, dict):
         return []

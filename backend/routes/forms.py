@@ -16,7 +16,7 @@ from utils import (
 from database import get_db, normalize_reference_row
 from auth import login_required, permission_required, has_permission, get_request_client_ip, rate_limit, current_user
 from environment import raw_version
-from models.access import accessible_form_ids, can_access_form, service_scope
+from models.access import accessible_form_ids, can_access_deleted_form, service_scope
 from models.followup import answer_mobility, departure_progress, form_mobility
 from models.notifications import clear_cache
 from models.adjustment import apply_adjustment, complete_adjustment_signature, public_event
@@ -1113,8 +1113,7 @@ def restore_deleted_form(trash_id):
         if not row:
             return jsonify({"error": "not_found"}), 404
         payload = json.loads(row["payload_json"] or "{}")
-        scope = service_scope()
-        if scope and ((payload.get("beneficiaire") or {}).get("service") or "") != scope and not can_access_form(connection, row["item_key"]):
+        if not can_access_deleted_form(connection, row["item_key"], payload):
             return jsonify({"error": "not_found"}), 404
         try:
             form_data = persist_form(payload, allow_locked_update=True)

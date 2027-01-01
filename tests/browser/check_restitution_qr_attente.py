@@ -155,6 +155,24 @@ with Instance() as inst:
     check("échec du lien : on reste sur l'écran (pas de redirection) et le QR n'est pas ouvert", "restitution.html" in driver.current_url and "pending" not in driver.current_url and not qr_open(driver), driver.current_url)
     check("le message d'erreur est affiché (alerte en erreur)", any("Lien indisponible" in t for t in toasts), str(toasts))
 
+    # ── 6. départ sans matériel, seulement un accès à fermer : le lien est accepté et le signataire voit l'accès ──
+    acces = {"dossier": {"type": "arrivee"}, "beneficiaire": {"nom": "SANSMATERIEL", "prenom": "Test", "qualite": "agent"},
+             "resources": {"additional": [{"id": 1, "code": "email", "label": "Messagerie", "category": "immateriel", "requiresReturn": False,
+                                           "selected": True, "fields": {"adresse": "test@exemple.fr"}, "details": "", "assignedAt": "2026-09-01T09:00:00"}]},
+             "validation": {"signatureDataUrl": PNG, "rgpdAccepted": True}, "workflow": {"status": "active"}, "meta": {}}
+    form_id = api(driver, "POST", "/api/forms", acces)["json"]["summary"]["id"]
+    phase2(driver, inst, form_id)
+    js(driver, "document.getElementById('immateriel_action_to_do_email').value = 'supprimer'")
+    choisir_signature(driver, "deferred")
+    check("(6) fin d'enregistrement affichée", enregistrer_en_attente(driver))
+    js(driver, "document.getElementById('workflowDialogConfirmBtn').click()")
+    check("départ sans matériel : le QR code s'affiche", wait_for(lambda: qr_open(driver)))
+    public = js(driver, "return (document.querySelector('#signatureQrModal a[href]') || {}).href || ''")
+    driver.get(public or inst.url("/"))
+    check("le signataire voit l'accès à fermer, pas un récapitulatif vide",
+          wait_for(lambda: "Messagerie" in js(driver, "return document.getElementById('publicRestitutionItems').textContent")
+                   and "À supprimer" in js(driver, "return document.getElementById('publicRestitutionItems').textContent")), driver.current_url)
+
     errors = [e for e in inst.console_errors(driver) if "favicon" not in e and "Lien indisponible" not in e]
     check("aucune erreur JavaScript inattendue", not errors, str(errors)[:300])
 
