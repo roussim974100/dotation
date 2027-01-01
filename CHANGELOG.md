@@ -1,9 +1,19 @@
 # Historique des versions — À Quai
 
-## Non publié — correctif livré sans changement de version
+## [3.77.1] - 2027-01-01 — Restauration d'un dossier, contrôle de santé, départ sans matériel
 
 - Le contrôle de santé quotidien plantait au moment de consigner un problème dans le journal (écriture hors requête) : l'anomalie
   trouvée restait invisible. Elle est désormais consignée, avec « system » comme auteur. Test : `tests/test_health_log_background.py`.
+- **Restauration d'un dossier supprimé, périmètre** : un compte limité à son service pouvait restaurer le dossier d'un autre service
+  s'il connaissait son identifiant de corbeille. Le droit est vérifié sur le contenu gardé dans la corbeille (service, créateur, titulaire).
+- **Restauration d'un dossier supprimé, parc et stock** : le matériel restait « en stock » alors que l'agent l'avait toujours. La libération
+  est compensée dans les deux journaux (événement et mouvement `restored`, rien n'est effacé), aussi depuis la corbeille d'administration ;
+  ce qui est arrivé à l'objet entre-temps l'emporte. Un dossier restauré peut être supprimé de nouveau.
+- **Contrôle de santé** : les objets rendus, les brouillons et les objets perdus, réformés ou en réparation ne sont plus comptés comme
+  « attribués mais absents du parc ».
+- **Signature à distance d'un départ sans matériel** (seulement des accès à fermer) : le lien était toujours refusé. Il est accepté une fois
+  l'étape 2 enregistrée, et le signataire voit la liste des accès et leur traitement (jamais les notes internes).
+- Tests : `tests/test_restore_health_access_links.py`, `tests/browser/check_restitution_qr_attente.py`.
 
 ## [3.77.0] - 2027-01-01 — « Gérer une dotation », suivi des mobilités et des départs, cloisonnement des dossiers
 
