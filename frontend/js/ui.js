@@ -611,12 +611,30 @@ function buildUserMenuPanel(menu) {
     <a class="user-menu__item user-menu__item--danger" href="/logout">Déconnexion</a>`;
 }
 
+// Bouton « Accueil » : même place et même aspect sur toutes les pages sauf l'accueil (le lien du HTML, présent sur certaines
+// pages, est repris ; absent, il est créé). Le logo ramène aussi à l'accueil, mais rien ne l'indique.
+function initHomeLink(actions) {
+  if (/^\/(index\.html)?$/.test(window.location.pathname)) {
+    return;
+  }
+  let link = [...actions.children].find((node) => node.matches('a[href="index.html"]') && node.textContent.trim() === "Accueil");
+  if (!link) {
+    link = document.createElement("a");
+    link.className = "btn btn-outline-light";
+    link.href = "index.html";
+  }
+  link.innerHTML = '<span aria-hidden="true">🏠</span> Accueil';
+  link.dataset.homeButton = "";
+  actions.insertBefore(link, actions.firstElementChild);
+}
+
 function initUserMenu() {
   const menu = document.getElementById("userMenu");
   if (!menu) {
     return;
   }
   buildUserMenuPanel(menu);
+  initHomeLink(menu.parentNode);
 
   // Fermer le menu au clic externe
   document.addEventListener("click", (e) => {
@@ -731,6 +749,7 @@ async function populateUserMenuIdentity() {
     if (btnEl) btnEl.childNodes[0].textContent = user.username || "Mon compte";
 
     renderUserMenuFeatureLinks(user);
+    initReleaseNotes();
   } catch (_) {
     // silently ignore
   }
@@ -868,6 +887,70 @@ function initSessionWatch() {
   document.addEventListener("visibilitychange", check);
   window.addEventListener("focus", check);
   window.setInterval(check, SESSION_CHECK_INTERVAL_MS);
+}
+
+// ─── Nouveautés (numéro de version du pied de page) ────
+// Seulement pour une personne connectée (appelé après /api/session) : ailleurs, la version reste un simple texte. La fenêtre
+// (js/release-notes.js) n'est chargée qu'au premier clic. Le point « non lu » est propre à ce navigateur.
+const RELEASE_NOTES_SEEN_KEY = "releaseNotesSeenVersion";
+let releaseNotesScriptPromise = null;
+
+function loadReleaseNotesScript() {
+  releaseNotesScriptPromise = releaseNotesScriptPromise || new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/js/release-notes.js?v=20270101a";
+    script.onload = resolve;
+    script.onerror = () => {
+      releaseNotesScriptPromise = null;
+      reject(new Error("release_notes_script"));
+    };
+    document.head.appendChild(script);
+  });
+  return releaseNotesScriptPromise;
+}
+
+function markReleaseNotesUnread() {
+  let seen = "";
+  try {
+    seen = localStorage.getItem(RELEASE_NOTES_SEEN_KEY) || "";
+  } catch (_) { /* stockage indisponible : le point reste affiché */ }
+  const unread = seen !== APP_BUILD_VERSION;
+  document.querySelectorAll(".app-footer__version").forEach((node) => {
+    node.classList.toggle("has-unread", unread);
+    node.title = unread ? "Nouveautés non lues" : "Voir les nouveautés";
+  });
+}
+
+async function openReleaseNotes(opener) {
+  try {
+    await loadReleaseNotesScript();
+    await window.AQuaiReleaseNotes.open(opener);
+  } catch (_) {
+    showToast("Les nouveautés ne sont pas disponibles pour le moment. Réessayez.", "error");
+    return;
+  }
+  try {
+    localStorage.setItem(RELEASE_NOTES_SEEN_KEY, APP_BUILD_VERSION);
+  } catch (_) { /* voir markReleaseNotesUnread */ }
+  markReleaseNotesUnread();
+}
+
+function initReleaseNotes() {
+  // Même classe que le texte d'origine : branding.js continue d'y écrire la version.
+  document.querySelectorAll("span.app-footer__version").forEach((text) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = text.className;
+    button.textContent = text.textContent;
+    button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", () => void openReleaseNotes(button));
+    text.replaceWith(button);
+  });
+  document.querySelectorAll("[data-release-notes-open]").forEach((button) => {
+    button.hidden = false;
+    button.addEventListener("click", () => void openReleaseNotes(button));
+  });
+  markReleaseNotesUnread();
 }
 
 // ─── Notifications (cloche de l'en-tête) ──────────────

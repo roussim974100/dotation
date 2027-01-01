@@ -75,6 +75,7 @@ jour la version sur TOUTES les pages qui chargent ce fichier** (voir piège ci-d
 | `js/adjustment.js` | ajustement d'un dossier actif : fenêtre (retirer / ajouter — avec reprise de matériel restitué, `openAdjustmentReuseModal` / changer le service / signature), signature d'un ajustement en attente, historique ; chargé après `storage.js` (listes et fiche) |
 | `adjustment-signature.html`, `js/adjustment-signature.js` | page publique de signature à distance d'un ajustement (lien + QR) |
 | `js/dotation-modal.js` | bouton « Gérer une dotation » de l'accueil : arrivée (doublons), modification, départ ; règle état du dossier + droits → actions dans `resolveDotationActions` ; lien direct `index.html#dotation=arrivee\|modification\|depart` |
+| `js/release-notes.js`, `backend/release_notes.json` | fenêtre « Nouveautés » (clic sur la version) ; **ajouter une entrée au JSON à chaque version**, en mots d'utilisateur, sans détail de sécurité |
 | `js/ui.js` | composants partagés : `showToast`, `askConfirm`, dialogues de workflow (`askWorkflowDialog`), menu du compte |
 | `js/branding.js` | version, logo, pied de page, pastille d'environnement |
 | `js/admin*.js` | écrans d'administration |

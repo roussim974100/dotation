@@ -6,7 +6,9 @@ Ce document est la vue d'ensemble ; le détail de chaque chantier vit dans le CH
 
 ## 🔁 Reprise — où on en est (24 novembre 2026)
 
-**Version 3.77.1 (01/01/2027) : sur `dev`, `preprod` et `prod`, déploiement en production à lancer par le propriétaire.** Restauration d'un dossier supprimé (périmètre, parc, stock), fausses alertes du contrôle de santé, signature à distance d'un départ sans matériel. Reste à vérifier dans les données : un ordinateur présent dans deux dossiers.
+**Version 3.78.0 (01/01/2027) : sur `dev`, `preprod` et `prod`, déploiement en production à lancer par le propriétaire.** Fenêtre « Nouveautés » (clic sur la version) et bouton « Accueil » sur toutes les pages.
+
+**Version 3.77.1 : en production depuis le 01/01/2027.** Restauration d'un dossier supprimé (périmètre, parc, stock), fausses alertes du contrôle de santé, signature à distance d'un départ sans matériel. Reste à vérifier dans les données : un ordinateur présent dans deux dossiers.
 
 **Version 3.77.0 : en production depuis le 01/01/2027** (sans passage en préproduction, à la demande du propriétaire) : bouton « Gérer une dotation » (arrivée / modification / départ) ; suivi des changements de service (contrôle par ressource, droit `forms.followup`, migration 11) et des départs ; correction de quatre défauts de confidentialité et de droits ; détail en tête du `CHANGELOG.md`. Incident du même jour : pages vides, à cause d'un MTU 9000 sur le conteneur de production (gros paquets perdus avant Traefik) ; corrigé avec `mtu 1500`, **à rendre permanent dans Proxmox**. Pistes notées : vérifier les doublons aussi quand on ouvre `form.html` directement ; au retour d'un ancien agent, « Nouvelle attribution » recopie son ancienne date de prise de fonction (pilotage possiblement « en retard »).
 
