@@ -71,8 +71,10 @@ def _db_with_catalog():
     c.row_factory = sqlite3.Row
     c.executescript("""
         CREATE TABLE resource_catalog (code TEXT, category TEXT, tracking_mode TEXT, field_schema_json TEXT);
-        CREATE TABLE resource_units (resource_code TEXT, identifier TEXT, status TEXT, holder_form_id TEXT);
-        CREATE TABLE dotation_items (form_id TEXT, item_key TEXT, assigned INTEGER, details_json TEXT);
+        CREATE TABLE resource_units (resource_code TEXT, identifier_norm TEXT, status TEXT, holder_form_id TEXT);
+        CREATE TABLE dotation_forms (id TEXT, status TEXT);
+        CREATE TABLE dotation_items (form_id TEXT, item_key TEXT, assigned INTEGER, details_json TEXT, returned INTEGER, return_condition TEXT);
+        INSERT INTO dotation_forms VALUES ('f1', 'active');
     """)
     c.execute("INSERT INTO resource_catalog VALUES ('ordinateur', 'materiel', NULL, ?)", (_UNIT_SCHEMA,))
     return c
@@ -83,7 +85,7 @@ def test_echec_silencieux_de_synchronisation_du_parc_est_detecte():
     (persist_form avale l'exception) et laisser un objet "attribue" au dossier sans unite de parc correspondante."""
     c = _db_with_catalog()
     c.execute(
-        "INSERT INTO dotation_items VALUES ('f1', 'ordinateur', 1, ?)",
+        "INSERT INTO dotation_items VALUES ('f1', 'ordinateur', 1, ?, 0, 'pending')",
         (json.dumps({"fields": {"numeroSerie": "SN-404"}}),),
     )
     # Aucune ligne resource_units pour ('ordinateur', holder_form_id='f1') : la synchronisation n'a jamais eu lieu.
@@ -94,7 +96,7 @@ def test_echec_silencieux_de_synchronisation_du_parc_est_detecte():
 def test_objet_correctement_synchronise_n_est_pas_signale():
     c = _db_with_catalog()
     c.execute(
-        "INSERT INTO dotation_items VALUES ('f1', 'ordinateur', 1, ?)",
+        "INSERT INTO dotation_items VALUES ('f1', 'ordinateur', 1, ?, 0, 'pending')",
         (json.dumps({"fields": {"numeroSerie": "SN-1"}}),),
     )
     c.execute("INSERT INTO resource_units VALUES ('ordinateur', 'sn-1', 'assigned', 'f1')")
@@ -105,7 +107,7 @@ def test_objet_sans_numero_de_serie_saisi_n_est_pas_un_echec():
     """Sans identifiant saisi, sync_units_for_form ne tente rien non plus (rien a suivre) : pas un echec a signaler."""
     c = _db_with_catalog()
     c.execute(
-        "INSERT INTO dotation_items VALUES ('f1', 'ordinateur', 1, ?)",
+        "INSERT INTO dotation_items VALUES ('f1', 'ordinateur', 1, ?, 0, 'pending')",
         (json.dumps({"fields": {}}),),
     )
     assert unsynced_unit_assignments(c) == 0

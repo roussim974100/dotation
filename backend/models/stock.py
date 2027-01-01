@@ -11,6 +11,7 @@ Types de mouvement (quantite signee) :
   assign_correction      correction si la quantite du dossier change apres signature
   returned (+)           retour en stock, bon etat             | returned_degraded (0)  retour degrade (ne revient pas en stock)
   lost_by_holder (0)     non restitue                          | released (+)      dossier supprime : la remise est annulee
+  restored (-)           suppression annulee : la remise est retablie (compense exactement le « released »)
 """
 import csv
 import io
@@ -26,7 +27,7 @@ from utils import mask_text, utc_now
 QUANTITY_KEYS = ("quantite", "quantity", "nombre")
 VARIANT_KEYS = ("taille", "pointure", "variante")
 MANUAL_KINDS = ("receipt", "adjustment", "loss")
-_OUT_TYPES = ("assigned", "assign_correction", "returned", "released")
+_OUT_TYPES = ("assigned", "assign_correction", "returned", "released", "restored")
 
 
 class StockError(Exception):
@@ -116,19 +117,31 @@ def _move(connection, code, variant, quantity, movement_type, occurred_at, dedup
     return cursor.rowcount
 
 
+def _cancel_releases(connection, form_id, label):
+    """Le dossier existe : toute remise annulee par sa suppression est retablie (dossier restaure depuis la corbeille)."""
+    rows = connection.execute(
+        "SELECT id, resource_code, variant, quantity, occurred_at FROM resource_stock_movements WHERE form_id = ? AND movement_type = 'released'",
+        (form_id,)).fetchall()
+    return sum(_move(connection, row["resource_code"], row["variant"], -row["quantity"], "restored", row["occurred_at"],
+                     f"restore:{row['id']}", form_id, label, notes="Suppression du dossier annulée") for row in rows)
+
+
 def sync_stock_for_form(connection, form_id, config=None):
     """Met le stock a jour d'apres l'etat courant d'un dossier. Idempotent ; ne modifie jamais le dossier.
     Les brouillons ne creent rien : le stock ne bouge qu'a la signature."""
     form = connection.execute(
         "SELECT id, status, nom, prenom, service, assigned_at, returned_at, updated_at FROM dotation_forms WHERE id = ?", (form_id,)
     ).fetchone()
-    if not form or form["status"] not in EFFECTIVE_ASSIGNMENT_STATUSES:
+    if not form:
         return 0
+    restored = _cancel_releases(connection, form_id, _holder_label(form))  # avant tout : vaut quel que soit l'etat du dossier
+    if form["status"] not in EFFECTIVE_ASSIGNMENT_STATUSES:
+        return restored
     config = config if config is not None else stock_resource_config(connection)
     if not config:
-        return 0
+        return restored
     label = _holder_label(form)
-    added = 0
+    added = restored
     items = connection.execute(
         "SELECT item_key, returned_at, return_condition, details_json FROM dotation_items WHERE form_id = ? AND assigned = 1", (form_id,)
     ).fetchall()
@@ -184,8 +197,12 @@ def release_stock_for_form(connection, form_id):
         " GROUP BY resource_code, variant HAVING SUM(quantity) != 0", (form_id,)
     ).fetchall()
     for row in rows:
+        # Un dossier restaure peut etre supprime de nouveau : chaque annulation a sa propre cle.
+        rank = connection.execute(
+            "SELECT COUNT(*) FROM resource_stock_movements WHERE form_id = ? AND resource_code = ? AND variant = ? AND movement_type = 'released'",
+            (form_id, row["resource_code"], row["variant"])).fetchone()[0]
         added += _move(connection, row["resource_code"], row["variant"], -row["net"], "released", utc_now(),
-                       f"release:{form_id}:{row['resource_code']}:{row['variant']}:{row['net']}", form_id,
+                       f"release:{form_id}:{row['resource_code']}:{row['variant']}:{row['net']}" + (f":{rank}" if rank else ""), form_id,
                        notes="Dossier supprimé : remise annulée")
     return added
 

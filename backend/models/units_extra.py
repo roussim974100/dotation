@@ -167,7 +167,7 @@ def compute_indicators(connection, resource_code=None, long_hold_days=365, now=N
     now_text = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%S")
     durations, assignments, returned_ok, returned_bad, long_held = [], 0, 0, 0, 0
     for unit_events in per_unit.values():
-        open_since = None
+        open_since = released_from = None
         for event in unit_events:
             kind = event["event_type"]
             if kind == "assigned":
@@ -177,7 +177,13 @@ def compute_indicators(connection, resource_code=None, long_hold_days=365, now=N
                 span = _days(open_since, event["occurred_at"])
                 if span is not None:
                     durations.append(span)
+                released_from = (open_since, span) if kind == "released" else None
                 open_since = None
+            elif kind == "restored" and released_from:  # suppression annulee : la detention n'a jamais cesse
+                open_since, span = released_from
+                if span is not None:
+                    durations.pop()
+                released_from = None
             returned_ok += 1 if kind == "returned" else 0
             returned_bad += 1 if kind == "returned_degraded" else 0
         if open_since:

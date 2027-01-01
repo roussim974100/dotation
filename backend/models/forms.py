@@ -16,6 +16,7 @@ from models.workflow import (
     compute_effective_workflow_status, summarize_assignment_progress, summarize_restitution_progress,
     summarize_resource_item_details, is_restitution_eligible_material_details,
     describe_assignment_condition, extract_items, normalize_resource_field_schema,
+    accesses_only_restitution, restitution_access_rows,
 )
 from models.dossier import sync_person_and_dossier
 from models.followup import merge_closed_accesses, open_mobility_checks, record_closed_accesses
@@ -785,6 +786,8 @@ def build_restitution_signature_public_payload(form_data, link_row):
                 "assignmentSummary": " - ".join(describe_assignment_condition(details)),
             }
         )
+    if not restitution_items and accesses_only_restitution(payload):
+        restitution_items = restitution_access_rows(payload)
 
     return {
         "link": {
